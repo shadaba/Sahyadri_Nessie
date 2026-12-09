@@ -362,6 +362,113 @@ fn components_from_links(n: usize, links: &[(usize, usize)]) -> Vec<i32> {
     ids
 }
 
+/// Halo-based refinement of a group catalogue: groups absorb nearby galaxies.
+/// @description
+/// Groups are visited from the most massive down. Group k has a centre galaxy, a projected
+/// aperture `radius_mpc[k]` (comoving Mpc) and a line-of-sight aperture `los_mpc[k]` (comoving
+/// Mpc, i.e. a velocity window already converted to distance). A galaxy whose projected distance
+/// from the centre (at the centre's distance) is below the radius and whose line-of-sight
+/// separation is below the window joins group k, unless it already belongs to a group of equal or
+/// higher mass. Galaxies keep their old group otherwise.
+/// @param ra_array Right ascension of every galaxy (degrees).
+/// @param dec_array Declination of every galaxy (degrees).
+/// @param comoving_distances Comoving distance of every galaxy (Mpc).
+/// @param group_ids Group id per galaxy, -1 for none.
+/// @param ids Ids of the groups that may absorb (one entry per group).
+/// @param centre_idx 1-based index of each group's centre galaxy.
+/// @param mass Mass of each group (any monotonic proxy; sets the order and ownership).
+/// @param radius_mpc Projected aperture of each group (comoving Mpc).
+/// @param los_mpc Line-of-sight aperture of each group (comoving Mpc).
+/// @return New group id per galaxy.
+/// @export
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn absorb_into_groups(
+    ra_array: Vec<f64>,
+    dec_array: Vec<f64>,
+    comoving_distances: Vec<f64>,
+    group_ids: Vec<i32>,
+    ids: Vec<i32>,
+    centre_idx: Vec<i32>,
+    mass: Vec<f64>,
+    radius_mpc: Vec<f64>,
+    los_mpc: Vec<f64>,
+) -> Vec<i32> {
+    absorb_core(
+        &ra_array,
+        &dec_array,
+        &comoving_distances,
+        &group_ids,
+        &ids,
+        &centre_idx.iter().map(|&c| (c - 1) as usize).collect::<Vec<_>>(),
+        &mass,
+        &radius_mpc,
+        &los_mpc,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn absorb_core(
+    ra: &[f64],
+    dec: &[f64],
+    dist: &[f64],
+    group_ids: &[i32],
+    ids: &[i32],
+    centre: &[usize],
+    mass: &[f64],
+    radius: &[f64],
+    los: &[f64],
+) -> Vec<i32> {
+    use fof::spherical_trig_funcs::convert_equitorial_to_cartesian;
+    use kiddo::{ImmutableKdTree, SquaredEuclidean};
+    use std::collections::HashMap;
+
+    let n = ra.len();
+    let units: Vec<[f64; 3]> = (0..n)
+        .into_par_iter()
+        .map(|i| convert_equitorial_to_cartesian(&ra[i], &dec[i]))
+        .collect();
+    let points: Vec<[f64; 3]> = (0..n)
+        .map(|i| [units[i][0] * dist[i], units[i][1] * dist[i], units[i][2] * dist[i]])
+        .collect();
+    let tree = ImmutableKdTree::new_from_slice(&points);
+
+    // mass of the group each galaxy currently belongs to (-inf for none)
+    let gmass: HashMap<i32, f64> = ids.iter().copied().zip(mass.iter().copied()).collect();
+    let mut owner_mass: Vec<f64> = group_ids
+        .iter()
+        .map(|g| *gmass.get(g).unwrap_or(&f64::NEG_INFINITY))
+        .collect();
+    let mut out = group_ids.to_vec();
+
+    let mut order: Vec<usize> = (0..ids.len()).collect();
+    order.sort_by(|&a, &b| mass[b].partial_cmp(&mass[a]).unwrap().then(ids[a].cmp(&ids[b])));
+
+    for k in order {
+        let c = centre[k];
+        let (r, l) = (radius[k], los[k]);
+        // anything inside the cylinder is inside the ball of radius sqrt(r_max^2 + l^2), where
+        // the projected separation at distance D_j is at most r (D_j / D_c) <= r (1 + l / D_c)
+        let rmax = r * (1. + l / dist[c].max(1e-9));
+        let ball = (rmax * rmax + l * l).sqrt();
+        for nb in tree.within_unsorted::<SquaredEuclidean>(&points[c], ball * ball) {
+            let j = nb.item as usize;
+            if out[j] == ids[k] || owner_mass[j] >= mass[k] {
+                continue;
+            }
+            if (dist[j] - dist[c]).abs() > l {
+                continue;
+            }
+            let chord2: f64 = (0..3).map(|a| (units[j][a] - units[c][a]).powi(2)).sum();
+            if chord2.sqrt() * dist[c] <= r {
+                out[j] = ids[k];
+                owner_mass[j] = mass[k];
+            }
+        }
+    }
+    out
+}
+
 /// The original link finder of fof 0.1.16 (line-of-sight shell + angular tree), kept for
 /// regression checks of `fof_links_fast`.
 /// @param ra_array Array of right ascension values.
@@ -647,6 +754,7 @@ extendr_module! {
     fn fof_links_fast;
     fn fof_links_legacy;
     fn fof_group_ids;
+    fn absorb_into_groups;
     fn create_group_catalog;
     fn calculate_s_score;
     fn calculate_harmonic_mean;
@@ -669,6 +777,21 @@ mod tests {
         let ids = components_from_links(7, &[(1, 2), (0, 1), (4, 6)]);
         assert_eq!(ids, vec![1, 1, 1, -1, 2, -1, 2]);
         assert_eq!(components_from_links(3, &[]), vec![-1, -1, -1]);
+    }
+
+    #[test]
+    fn test_absorb_core() {
+        // big group 1 centred on galaxy 0, small group 2 (galaxies 3, 4), singleton 5 far away.
+        let ra = vec![100.0, 100.01, 100.02, 100.05, 100.06, 120.0];
+        let dec = vec![0.0; 6];
+        let dist = vec![500.0, 500.5, 499.5, 500.2, 520.0, 500.0];
+        let gid = vec![1, 1, -1, 2, 2, -1];
+        // aperture: 0.5 Mpc (100.05 is 0.05 deg = 0.44 Mpc away at 500 Mpc), 5 Mpc in depth
+        let out = absorb_core(&ra, &dec, &dist, &gid, &[1, 2], &[0, 3], &[1e14, 1e13],
+                              &[0.5, 0.2], &[5.0, 2.0]);
+        // 2 joins (close, singleton); 3 joins (close, smaller owner); 4 stays (20 Mpc deep);
+        // 5 stays (far)
+        assert_eq!(out, vec![1, 1, 1, 1, 2, -1]);
     }
 
     #[test]

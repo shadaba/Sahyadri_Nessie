@@ -11,8 +11,8 @@ import sys
 import pandas as pd
 
 KEYS = ["puruniq_N5_M13.0", "compsel_N5_M13.0", "fomsel_N5_M13.0", "fomsel_N3_M13.0",
-        "fomsel_N5_M13.5", "fomsel_N3_M12.5", "comp_N5_M13.0", "fombij_N5_M13.0",
-        "S_tot_N5", "S_tot_N2"]
+        "fomsel_N5_M13.5", "fomsel_N3_M12.5", "fomsel_N2_M13.0", "comp_N5_M13.0",
+        "compbij_N5_M13.5", "fombij_N5_M13.0", "S_tot_N5", "S_tot_N2"]
 
 rows = []
 for arg in sys.argv[2:]:

@@ -1,7 +1,13 @@
 # Run Nessie on a cut-sky region and score it against the true halos.
 #
 # Rscript run_nessie.R region=REGION.parquet out=OUTPREFIX b0=0.05,0.07 r0=18,30 [nu=0,0.3]
-#         [nz=FULLSKY_NZ.csv] [zeval=0.2] [tables=0|1]
+#         [nz=FULLSKY_NZ.csv] [zeval=0.2] [tables=0|1] [llclip=3]
+#         [masscoef=COEF.json] [refine=fR,fv] [refine_minlogm=13] [refine_iter=1]
+#
+# masscoef: E3 coefficients from mass_calib.py; the calibrated mass is then used for the group
+#   selection in the population metrics (otherwise Nessie's estimated_mass).
+# refine: after FoF, groups with log M >= refine_minlogm absorb galaxies within fR * R200b(M) in
+#   projection and fv * sigma(M) along the line of sight (absorb_into_groups, most massive first).
 #
 # For every (b0, r0, nu) one row of metrics goes to OUTPREFIX_metrics.csv:
 #  - Nessie / Robotham+2011 S_total for min group sizes 2 and 5
@@ -18,13 +24,14 @@ suppressPackageStartupMessages({
   library(jsonlite)
 })
 
-opt <- list(nu = "0", nz = "", zeval = "0.2", tables = "0")
+opt <- list(nu = "0", nz = "", zeval = "0.2", tables = "0", llclip = "3", masscoef = "",
+            refine = "", refine_minlogm = "13", refine_iter = "1")
 for (a in commandArgs(trailingOnly = TRUE)) {
   kv <- strsplit(a, "=", fixed = TRUE)[[1]]
   opt[[kv[1]]] <- kv[2]
 }
 nums <- function(x) as.numeric(strsplit(x, ",")[[1]])
-b0s <- nums(opt$b0); r0s <- nums(opt$r0); nus <- nums(opt$nu)
+b0s <- nums(opt$b0); r0s <- nums(opt$r0); nus <- nums(opt$nu); clips <- nums(opt$llclip)
 zeval_max <- as.numeric(opt$zeval)
 
 H <- 0.6736
@@ -71,12 +78,53 @@ setnames(halos, "TRUE_GID", "halo_id")
 
 hmean <- function(a, b) ifelse(a + b > 0, 2 * a * b / (a + b), 0)
 
+mass_coef <- if (nzchar(opt$masscoef)) unlist(fromJSON(opt$masscoef)$coef$E3) else NULL
+
+# calibrated group mass (log10 Msun/h), design as E3 in mass_calib.py
+calibrated_logmass <- function(gt) {
+  L <- -0.4 * gt$total_absolute_mag - 10.5
+  z <- pmax(gt$median_redshift, 0.005)
+  n <- as.numeric(gt$multiplicity)
+  has_sig <- as.numeric(gt$velocity_dispersion_gap > 0)
+  mr <- ifelse(has_sig > 0, log10(pmax(gt$mass_proxy * H, 1e9)) - 13, 0)
+  X <- cbind(1, L, L^2, z, z * L, z^2, mr, has_sig, 1 / sqrt(n), log10(n))
+  as.numeric(X %*% mass_coef)
+}
+
+group_masses <- function(gt) {
+  data.table(group_id = as.integer(gt$group_id), M_est = gt$estimated_mass * H,
+             M_raw = gt$mass_proxy * H, M_vd = gt$vd_corrected_mass * H,
+             r50 = gt$r50, r100 = gt$r100, rsigma = gt$rsigma,
+             sigma_v = gt$velocity_dispersion_gap, tot_absmag = gt$total_absolute_mag,
+             bcg_absmag = abs_mag[gt$bcg_idxs],
+             M_sel = if (is.null(mass_coef)) gt$estimated_mass * H else 10^calibrated_logmass(gt))
+}
+
+# R200b (comoving Mpc) and sigma_los (km/s) for M in Msun/h; mean matter density in Msun / Mpc^3
+rho_m <- 2.775e11 * OM * H^2
+r200b_mpc <- function(m) (3 * (m / H) / (4 * pi * 200 * rho_m))^(1 / 3)
+sigma_kms <- function(m, z) sqrt(4.301e-9 * (m / H) / (2 * r200b_mpc(m) / (1 + z)))
+
+refine_groups <- function(group_ids, gt, gm, f_r, f_v, minlogm) {
+  keep <- log10(gm$M_sel) >= minlogm
+  if (!any(keep)) return(group_ids)
+  z <- gt$median_redshift[keep]; m <- gm$M_sel[keep]
+  los <- f_v * sigma_kms(m, z) * (1 + z) / cosmo$h0_grow(z)
+  co <- cosmo$comoving_distance(gal$Z)
+  new <- absorb_into_groups(gal$RA, gal$DEC, co, as.integer(group_ids), as.integer(gt$group_id[keep]),
+                            as.integer(gt$iter_idx[keep]), m, f_r * r200b_mpc(m), los)
+  size <- tabulate(new[new > 0])
+  new[new > 0 & size[pmax(new, 1L)] < 2L] <- -1L
+  new
+}
+
 # Population metrics.
 #  completeness: of true halos with M200b >= Mcut and >= N members in the catalogue, the fraction
 #    whose best group (most of its members) has this halo as its majority halo (rec); rec_bij also
 #    needs that group to hold >= 50% of the halo's members.
 #  purity: of found groups with >= N members and Nessie mass >= Mcut, the fraction whose majority
-#    (>= 50%) halo has M200b >= Mcut / 10^0.5 (loose); uniq also needs the group to be that halo's
+#    (>= 50%) halo has M200b >= Mcut / 10^0.5 (loose); the group mass is M_sel (calibrated mass
+#    with masscoef, else Nessie's estimated_mass); uniq also needs the group to be that halo's
 #    best group, so fragments of a split halo count as impure (one group per halo); bij further
 #    needs the group to hold >= 50% of the halo's members.
 #  compsel: rec, and the matched group also passes the group selection (>= N members and Nessie
@@ -100,7 +148,7 @@ population_metrics <- function(group_ids, gmass) {
   g[, uniq := loose & halo_best_group == group_id]
   g[, bij := uniq & halo_n_best / halo_n >= 0.5]
   h <- merge(h, g[, .(best_group = group_id, g_best_halo = best_halo, g_n = n, g_n_best = n_best,
-                      g_M_est = M_est)], by = "best_group", all.x = TRUE)
+                      g_M_sel = M_sel)], by = "best_group", all.x = TRUE)
   h[, rec := !is.na(g_best_halo) & g_best_halo == halo_id & g_n_best / g_n >= 0.5]
   h[, rec_bij := rec & n_best / n >= 0.5]
 
@@ -110,7 +158,7 @@ population_metrics <- function(group_ids, gmass) {
     for (lm in c(12.5, 13.0, 13.5)) {
       mcut <- 10^lm
       hs <- h[M200B >= mcut & n >= nmin & z_halo < zeval_max]
-      gm <- gs[M_est >= mcut]
+      gm <- gs[M_sel >= mcut]
       tag <- sprintf("N%d_M%.1f", nmin, lm)
       out[[paste0("ngrpM_", tag)]] <- nrow(gm)
       out[[paste0("nhalo_", tag)]] <- nrow(hs)
@@ -120,7 +168,7 @@ population_metrics <- function(group_ids, gmass) {
       out[[paste0("comp_", tag)]] <- comp <- mean(hs$rec)
       out[[paste0("compbij_", tag)]] <- compb <- mean(hs$rec_bij)
       out[[paste0("compsel_", tag)]] <- comps <- mean(hs$rec & hs$g_n >= nmin &
-                                                     !is.na(hs$g_M_est) & hs$g_M_est >= mcut / 10^0.5)
+                                                     !is.na(hs$g_M_sel) & hs$g_M_sel >= mcut / 10^0.5)
       out[[paste0("fomsel_", tag)]] <- hmean(puru, comps)
       out[[paste0("fom_", tag)]] <- hmean(pur, comp)
       out[[paste0("fomuniq_", tag)]] <- hmean(puru, comp)
@@ -133,8 +181,8 @@ population_metrics <- function(group_ids, gmass) {
 }
 
 rows <- list()
-for (nu in nus) {
-  ll_scale <- if (nu == 0) NULL else luminosity_ll_scale(abs_mag, gal$Z, nu)
+for (clip in clips) for (nu in nus) {
+  ll_scale <- if (nu == 0) NULL else luminosity_ll_scale(abs_mag, gal$Z, nu, max_scale = clip)
   for (b0 in b0s) for (r0 in r0s) {
     t0 <- Sys.time()
     cat_obj$run_fof(b0 = b0, r0 = r0, ll_scale = ll_scale)
@@ -144,15 +192,28 @@ for (nu in nus) {
     t1 <- Sys.time()
     gt <- cat_obj$calculate_group_table(abs_mag, rep(0, nrow(gal)))
     t_gt <- as.numeric(Sys.time() - t1, units = "secs")
-    gmass <- data.table(group_id = as.integer(gt$group_id), M_est = gt$estimated_mass * H,
-                        M_raw = gt$mass_proxy * H)
+    gmass <- group_masses(gt)
+    if (nzchar(opt$refine)) {
+      fr <- nums(opt$refine)
+      for (it in seq_len(as.integer(opt$refine_iter))) {   # re-estimate masses, absorb again
+        cat_obj$group_ids <- refine_groups(cat_obj$group_ids, gt, gmass, fr[1], fr[2],
+                                           as.numeric(opt$refine_minlogm))
+        gt <- cat_obj$calculate_group_table(abs_mag, rep(0, nrow(gal)))
+        gmass <- group_masses(gt)
+      }
+      s2 <- cat_obj$compare_to_mock(min_group_size = 2)
+      s5 <- cat_obj$compare_to_mock(min_group_size = 5)
+    }
     pm <- population_metrics(cat_obj$group_ids, gmass)
     t_pm <- as.numeric(Sys.time() - t1, units = "secs") - t_gt
-    row <- c(list(b0 = b0, r0 = r0, nu = nu, t_fof = t_fof, t_grouptable = t_gt, t_metrics = t_pm,
+    row <- c(list(b0 = b0, r0 = r0, nu = nu, llclip = clip,
+                  mass = if (is.null(mass_coef)) "nessie" else "cal",
+                  refine = if (nzchar(opt$refine)) paste(opt$refine, opt$refine_minlogm, opt$refine_iter) else "none",
+                  t_fof = t_fof, t_grouptable = t_gt, t_metrics = t_pm,
                   S_tot_N2 = s2, S_tot_N5 = s5), pm$metrics)
-    message(sprintf(paste("b0=%.3f r0=%.1f nu=%.2f  fof %.1fs table %.1fs metrics %.1fs  S2=%.3f S5=%.3f",
+    message(sprintf(paste("b0=%.3f r0=%.1f nu=%.2f clip=%g  fof %.1fs table %.1fs metrics %.1fs  S2=%.3f S5=%.3f",
                           " N5,M13: puruniq=%.3f comp=%.3f compsel=%.3f fomsel=%.3f fombij=%.3f"),
-                    b0, r0, nu, t_fof, t_gt, t_pm, s2, s5, row$puruniq_N5_M13.0, row$comp_N5_M13.0,
+                    b0, r0, nu, clip, t_fof, t_gt, t_pm, s2, s5, row$puruniq_N5_M13.0, row$comp_N5_M13.0,
                     row$compsel_N5_M13.0, row$fomsel_N5_M13.0, row$fombij_N5_M13.0))
     rows[[length(rows) + 1]] <- as.data.table(row)
     fwrite(rbindlist(rows), paste0(opt$out, "_metrics.csv"))
@@ -160,7 +221,10 @@ for (nu in nus) {
       tag <- sprintf("b%.3f_r%.1f_nu%.2f", b0, r0, nu)
       write_parquet(pm$groups, sprintf("%s_grouptable_%s.parquet", opt$out, tag))
       write_parquet(pm$halos, sprintf("%s_halotable_%s.parquet", opt$out, tag))
-      write_parquet(data.frame(group_id = cat_obj$group_ids),
+      ll <- cat_obj$linking_lengths(b0, r0, ll_scale = ll_scale)
+      write_parquet(data.frame(group_id = cat_obj$group_ids,
+                               ll_pos_mpc = ll$pos * ll$comoving_distances, ll_los_mpc = ll$los,
+                               ll_scale = if (is.null(ll_scale)) 1 else ll_scale),
                     sprintf("%s_groups_%s.parquet", opt$out, tag))
     }
   }

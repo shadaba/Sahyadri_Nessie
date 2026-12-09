@@ -168,14 +168,109 @@ $S_\mathrm{tot}$, $N\ge2$      & 0.188 (0.184) & 0.160 (0.160) & 0.119 (0.109) \
   \label{fig:match}
 \end{figure}
 
+\subsection{Rich clusters: why they fragment}\label{sec:clusters}
+\code{validation/diag\_clusters.py} follows every member of the 596 halos with
+$M_{200b}\ge10^{14}\,\Msun$ ($z<0.2$, r3, setting A). For each member it records whether it sits
+in the halo's main group, in another group, or alone, its distance $r/R_\mathrm{vir}$ and
+velocity offset $|\Delta v|/\sigma$, and the smallest ``link ratio'' to any other member of its
+halo, $\min_j\max(r_\perp/\ell_\perp,\,\Delta_\mathrm{los}/\ell_\mathrm{los})$.
+\begin{itemize}
+  \item Only 53--57\% of members are in the main group; a halo is split into 5.8 extra groups
+        on average. The central is always in the main group.
+  \item Fragmentation is radial: 10\% of members within $0.25R_\mathrm{vir}$ are lost, 50\% at
+        $0.25$--$0.5R_\mathrm{vir}$, and over 90\% beyond $0.5R_\mathrm{vir}$. The dependence on
+        $|\Delta v|/\sigma$ is weaker.
+  \item 30\% of members end up alone and none of them can link to any other member. For
+        two-thirds of them the projected length blocks the link, for one-third the line-of-sight
+        length. The outskirts are too sparse for the FoF lengths; the luminosity clip is not the
+        cause (only 1.6\% of galaxies reach it).
+\end{itemize}
+Raising the luminosity clip from 3 to 6 or 10 helps a little (best r3 \code{fomsel} goes from
+0.747 to 0.770 at $b_0=0.03$, $\nu=0.5$). Shorter $b_0$ with larger $\nu$ (down to
+$b_0=0.015$, $\nu=0.7$) gives no further gain, so we keep setting A for the FoF stage.
+
+\paragraph{Halo-based refinement.} Because FoF alone cannot reach the outskirts, a second step
+now follows it (\code{absorb\_into\_groups}, Rust). The groups with calibrated mass
+$\ge10^{13}\,\Msun$ are taken from the most massive down. Each absorbs any galaxy within
+$f_R\,R_{200b}(M)$ of its centre (the Nessie iterative centre) in projection and within
+$f_v\,\sigma(M)$ along the line of sight. A galaxy already in a group of equal or higher mass is
+not taken. Here $R_{200b}$ and $\sigma=\sqrt{GM/2R_{200b}}$ come from the calibrated mass.
+Scanning $f_R\in\{0.3,\dots,1\}$, $f_v\in\{1.5,\dots,3\}$, mass thresholds $10^{12.5}$--$10^{13.5}$
+and one or two iterations on r3 gives a best of $f_R=0.6$, $f_v=2.5$, threshold $10^{13}$ and one
+iteration; a second iteration changes nothing. Larger apertures ($f_R\ge0.8$) absorb
+interlopers and lose purity. After refinement, 80--91\% of the members of $10^{14}$ halos are in
+the main group and the number of extra groups drops from 5.8 to 1.7.
+
+\subsection{Mass estimate calibration}\label{sec:mass}
+\code{validation/mass\_calib.py} fits estimators of $\log M_{200b}$ on the groups of r3 (NFW)
+that are the primary match of a halo. It then tests them on r4 (NFW) and r5 (particle
+satellites):
+\begin{itemize}
+  \item[E0] Nessie \code{estimated\_mass} (dynamical, $A\,\sigma^2 R/G$).
+  \item[E1] the dynamical proxy refitted with a Robotham et al.\ (2011) style $A(N,z)$.
+  \item[E2] luminosity only: quadratic in $\log L_\mathrm{grp}$ (sum of observed member
+        luminosities), with redshift terms that absorb the flux limit.
+  \item[E3] E2 plus the dynamical proxy, $1/\sqrt N$ and $\log N$.
+\end{itemize}
+On the held-out mocks the scatter for $N\ge3$ drops from 0.59\,dex (E0) to 0.32\,dex (E3), and
+for pairs from 1.17 to 0.34\,dex (Fig.~\ref{fig:mass}). The refitted dynamical estimator (E1) is
+no better than E0. In E3 the coefficient of the dynamical proxy is $-0.006$, so the velocity
+dispersion carries no information beyond the luminosity and multiplicity. E3 still has a bias of
+about $-0.12$\,dex at $10^{13}$--$10^{14}$, but with E3 used for the mass selection the population
+purity at $N\ge5$, $10^{13}$ rises from 0.74 to 0.81. E3 is now the default selection mass in
+\code{run\_nessie.R} (\code{masscoef=}).
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/mass_calib_r4.png}
+  \caption{Group mass against true $M_{200b}$ for primary-matched groups with $N\ge3$ in r4 (NFW
+  satellites, not used in the fit). Left: Nessie's estimate; right: the calibrated estimator E3
+  fitted on r3.}
+  \label{fig:mass}
+\end{figure}
+
+\subsection{Combined result on all six mocks}
+Table~\ref{tab:val2} shows the effect of the two new steps on top of setting A. The calibrated
+mass raises purity at fixed completeness. The refinement raises completeness at $N\ge5$ and
+greatly improves the bijective scores and $S_\mathrm{tot}$. For $N\ge3$ and pairs it costs about
+0.005, because some small groups are absorbed into bigger ones.
+
+\begin{table}[h]
+\centering
+\caption{Setting A ($b_0=0.045$, $r_0=18$, $\nu=0.3$) with the Nessie mass, with the calibrated
+mass (E3, fitted on r3), and with calibrated mass plus refinement ($f_R=0.6$, $f_v=2.5$, threshold
+$10^{13}$). Means over r3, r4, r5, NFW satellites (particle satellites in brackets); $N\ge5$,
+$M\ge10^{13}\,\Msun$ unless noted. Data: \code{validation\_summary2.csv}.}
+\label{tab:val2}
+\begin{tabular}{lccc}
+\toprule
+ & A, Nessie mass & A, calibrated & A, calibrated + refine \\
+\midrule
+purity (\code{puruniq})        & 0.736 (0.715) & 0.814 (0.796) & \textbf{0.823} (0.811) \\
+completeness (\code{compsel})  & 0.759 (0.752) & 0.767 (0.760) & \textbf{0.816} (0.804) \\
+\code{fomsel}                  & 0.747 (0.733) & 0.790 (0.778) & \textbf{0.819} (0.807) \\
+\code{fomsel}, $N\ge3$         & 0.668 (0.661) & \textbf{0.834} (0.823) & 0.829 (0.820) \\
+\code{fomsel}, $N\ge2$         & 0.532 (0.534) & \textbf{0.838} (0.827) & 0.832 (0.822) \\
+\code{fomsel}, $10^{13.5}$     & 0.770 (0.760) & 0.853 (0.839) & \textbf{0.863} (0.852) \\
+\code{fomsel}, $N\ge3$, $10^{12.5}$ & 0.690 (0.678) & 0.789 (0.778) & \textbf{0.793} (0.784) \\
+bijective completeness, $10^{13.5}$ & 0.785 (0.762) & 0.785 (0.762) & \textbf{0.897} (0.882) \\
+bijective h.\ mean             & 0.740 (0.717) & 0.781 (0.761) & \textbf{0.853} (0.839) \\
+$S_\mathrm{tot}$, $N\ge5$      & 0.226 (0.214) & 0.226 (0.214) & \textbf{0.406} (0.387) \\
+$S_\mathrm{tot}$, $N\ge2$      & 0.188 (0.184) & 0.188 (0.184) & \textbf{0.237} (0.229) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \subsection{Open issues}
 \begin{itemize}
-  \item \textbf{Rich clusters.} Above $10^{14}\,\Msun$ only about 60\% of halos have half of
-        their members in one group even with the tuned setting (Fig.~\ref{fig:match}, dashed),
-        and $M_\mathrm{est}$ flattens near $10^{14}$.
-  \item \textbf{Mass estimate.} The Nessie mass estimate has a large scatter at
-        $\sim10^{13}\,\Msun$; a sizeable part of the purity loss comes from the
-        $M_\mathrm{est}$ selection rather than from the grouping.
+  \item The calibrated mass is fitted and tested on the same mock family (same HOD and
+        luminosity function). It has to be re-fitted for other mocks or data and checked on the
+        AbacusSummit mocks.
+  \item E3 is biased low by about 0.12\,dex at $10^{13}$--$10^{14}\,\Msun$. A non-parametric
+        (binned) correction or a fit that includes the group radius may remove this.
+  \item $S_\mathrm{tot}$ (0.41 at $N\ge5$) is still well below the population-level scores. It
+        punishes every misplaced member, while the population scores only ask that each halo be
+        found once.
 \end{itemize}
 
 \FloatBarrier
@@ -208,23 +303,28 @@ $S_\mathrm{tot}$   & 7.5\,s & 0.55\,s & deterministic (see below) \\
         group id.
   \item New R/Rust functions: \code{group\_halo\_overlap}, \code{luminosity\_ll\_scale} and the
         \code{ll\_scale} argument of \code{run\_fof}, \code{fof\_group\_ids},
-        \code{fof\_links\_legacy} (old finder, for regression checks).
+        \code{fof\_links\_legacy} (old finder, for regression checks),
+        \code{absorb\_into\_groups} (halo-based refinement, $k$-d tree, most massive first).
 \end{itemize}
-Tests: Rust 50 + 3 pass; R 37 tests, 0 failures (5 errors need the optional \code{celestial}
+Tests: Rust 50 + 4 pass; R 37 tests, 0 failures (5 errors need the optional \code{celestial}
 package or a file on the original author's machine).
 
 \paragraph{Scripts} (\code{validation/}): \code{extract\_region.py}, \code{make\_nz.py},
 \code{run\_nessie.R}, \code{run\_all\_mocks.sh}, \code{summarize\_validation.py},
-\code{plot\_results.py}, \code{diag\_halo\_extent.py}, \code{install\_cluster.sh}.
+\code{plot\_results.py}, \code{diag\_halo\_extent.py}, \code{install\_cluster.sh},
+\code{diag\_clusters.py}, \code{mass\_calib.py}, \code{plot\_mass\_calib.py}.
+New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine=fR,fv},
+\code{refine\_minlogm=}, \code{refine\_iter=}.
 
 %======================================================================
 \section{Next steps}
 \begin{enumerate}
-  \item Rich clusters: diagnose why $>10^{14}$ halos fragment; test the GAMA local-density term
-        and a larger clip on the luminosity factor.
-  \item Mass estimates: calibrate $M_\mathrm{est}$ against $M_{200b}$ (multiplicity, luminosity
-        and radius dependence) and re-score purity with the calibrated mass.
-  \item Larger area, the AbacusSummit small-box mocks, then targeting incompleteness.
+  \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass
+        (\S\ref{sec:mass}).
+  \item Remove the residual mass bias; test a radius term and a binned correction.
+  \item Larger area and the AbacusSummit small-box mocks (a different galaxy model) to test
+        how well the mass calibration and refinement transfer.
+  \item Targeting incompleteness: random and fibre-collision-like sampling, then re-tune.
 \end{enumerate}
 
 \end{document}

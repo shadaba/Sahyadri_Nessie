@@ -197,3 +197,21 @@ fof_links_legacy <- function(ra_array, dec_array, comoving_distances, linking_le
 #' @return Integer group id per galaxy, -1 for galaxies in no group.
 #' @export
 fof_group_ids <- function(ra_array, dec_array, comoving_distances, linking_lengths_pos, linking_lengths_los) .Call(wrap__fof_group_ids, ra_array, dec_array, comoving_distances, linking_lengths_pos, linking_lengths_los)
+
+#' Halo-based refinement of a group catalogue: groups absorb nearby galaxies.
+#' @description
+#' Groups are visited from the most massive down; a galaxy within a group's projected aperture
+#' and line-of-sight window around its centre joins it unless it already belongs to a group of
+#' equal or higher mass.
+#' @param ra_array Right ascension of every galaxy (degrees).
+#' @param dec_array Declination of every galaxy (degrees).
+#' @param comoving_distances Comoving distance of every galaxy (Mpc).
+#' @param group_ids Group id per galaxy, -1 for none.
+#' @param ids Ids of the groups that may absorb.
+#' @param centre_idx 1-based index of each group's centre galaxy.
+#' @param mass Mass of each group (sets the order and ownership).
+#' @param radius_mpc Projected aperture of each group (comoving Mpc).
+#' @param los_mpc Line-of-sight aperture of each group (comoving Mpc).
+#' @return New group id per galaxy.
+#' @export
+absorb_into_groups <- function(ra_array, dec_array, comoving_distances, group_ids, ids, centre_idx, mass, radius_mpc, los_mpc) .Call(wrap__absorb_into_groups, ra_array, dec_array, comoving_distances, group_ids, ids, centre_idx, mass, radius_mpc, los_mpc)
