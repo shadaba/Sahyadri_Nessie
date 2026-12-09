@@ -261,6 +261,52 @@ $S_\mathrm{tot}$, $N\ge2$      & 0.188 (0.184) & 0.188 (0.184) & \textbf{0.237} 
 \end{tabular}
 \end{table}
 
+\subsection{Anatomy of the remaining failures}\label{sec:fail}
+\code{validation/diag\_failures.py} classifies every missed target halo and every junk group
+(r3, NFW, calibrated mass + refinement; $N\ge5$, $10^{13}\,\Msun$, $z<0.2$). Environment is the
+overdensity of $M_r-5\log h<-19.5$ tracers in a cylinder of radius $2\,h^{-1}$Mpc and
+$\pm1000$\,km/s, with the object's own halo excluded.
+
+\paragraph{Missed halos (18.5\%).}
+\begin{itemize}
+  \item \emph{Too small} (13.0\%): the halo is recovered as its own group, but the group has only
+        2--4 members. These are halos with exactly 5--7 observed members (36\% of $n=5$ halos are
+        missed), mostly at $10^{13}$--$10^{13.5}$ and $z>0.15$; about a third of their members
+        are left as singletons. Above $10^{14}$ this class almost vanishes.
+  \item \emph{Absorbed / diluted} (5.3\%): the halo's members sit in a group dominated by
+        another halo (usually 0.4\,dex more massive) or by interlopers. This happens in dense
+        regions: 35\% of halos with $\delta>10$ are missed this way.
+  \item Mass under-estimates, ungrouped halos and survey edges each contribute well below 1\%.
+\end{itemize}
+
+\paragraph{Junk groups (17.7\%).} Almost all are \emph{blends} (16.9\%). The group contains a
+whole real halo (median $10^{12.95}\,\Msun$) plus about twice as many interlopers: a 7-member
+blend typically draws on 6 halos. Junk rises towards the selection threshold (25\% at
+$\log M_\mathrm{sel}=13$--13.25, 6\% above 14.5) and with environment (4\% at $\delta<1$, 24\% at
+$\delta=3$--10, 41\% at $\delta=10$--30). The interlopers are mostly centrals (81\%) of
+$\sim10^{11.9}$ halos. In real space they lie at a median $5R_{200b}$ from the halo, but in
+redshift space at $0.33R_{200b}$ and $0.5\sigma$. They are projections of the infall region,
+and an aperture cut cannot remove them: only 7\% lie outside $0.6R_{200b}$ or $2.5\sigma$.
+Fragments and mass over-estimates are below 1\%.
+
+\paragraph{Ceilings.} With the true halo mass in place of $M_\mathrm{sel}$, these groups give
+purity 0.90 and completeness 0.815. With perfect grouping, the E3 mass alone gives about 0.99 on
+both, since its scatter on true halos is 0.27\,dex against a 0.5\,dex tolerance. The remaining
+losses come from the grouping, not from the mass.
+
+\paragraph{Two levers tested on held-out mocks.}
+\begin{itemize}
+  \item A group-level classifier (\code{validation/group\_classifier.py}, gradient boosting,
+        trained on r3) uses only observables. The most informative are $r_{50}$ and $r_\sigma$
+        relative to $R_{200b}(M_\mathrm{sel})$, the BCG magnitude and the magnitude gap. Dropping
+        groups with score $<0.4$ raises purity from 0.828 to 0.895 (r4) and from 0.801 to 0.871
+        (r5, particle satellites), at a cost of 2.5 points of completeness.
+  \item A richness tolerance: a halo with $\ge5$ members counts as found if its group has
+        $\ge3$, the richness analogue of the 0.5\,dex mass tolerance. Completeness rises from 0.81
+        to 0.91. This is a change of metric definition, still to be agreed.
+\end{itemize}
+Together these give purity/completeness 0.895/0.885 (r4) and 0.871/0.895 (r5).
+
 \subsection{Open issues}
 \begin{itemize}
   \item The calibrated mass is fitted and tested on the same mock family (same HOD and
@@ -312,13 +358,17 @@ package or a file on the original author's machine).
 \paragraph{Scripts} (\code{validation/}): \code{extract\_region.py}, \code{make\_nz.py},
 \code{run\_nessie.R}, \code{run\_all\_mocks.sh}, \code{summarize\_validation.py},
 \code{plot\_results.py}, \code{diag\_halo\_extent.py}, \code{install\_cluster.sh},
-\code{diag\_clusters.py}, \code{mass\_calib.py}, \code{plot\_mass\_calib.py}.
+\code{diag\_clusters.py}, \code{mass\_calib.py}, \code{plot\_mass\_calib.py},
+\code{diag\_failures.py}, \code{group\_classifier.py}.
 New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine=fR,fv},
 \code{refine\_minlogm=}, \code{refine\_iter=}.
 
 %======================================================================
 \section{Next steps}
 \begin{enumerate}
+  \item Towards 90/90 (\S\ref{sec:fail}): agree the richness tolerance; add the classifier as a
+        pipeline step; shorten linking lengths in dense regions (blends, absorbed halos); use an
+        interloper-robust mass proxy so that blends do not cross the threshold.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass
         (\S\ref{sec:mass}).
   \item Remove the residual mass bias; test a radius term and a binned correction.
