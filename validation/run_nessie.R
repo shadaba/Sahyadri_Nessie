@@ -4,6 +4,27 @@
 #         [nz=FULLSKY_NZ.csv] [zeval=0.2] [tables=0|1] [llclip=3]
 #         [masscoef=COEF.json] [refine=fR,fv] [refine_minlogm=13] [refine_iter=1]
 #         [dens=R,L] [eta=0]
+#         [sample=parent|obs|nnz|hybrid] [comp=none|psel|ang:R] [weights=0|1] [attach=0|1]
+#
+# Fibre-collision incompleteness (region from make_collisions.py: OBS, P_SEL, Z_NN columns).
+#   The TRUE halos and their richness always come from the parent (= target) catalogue, so
+#   completeness is measured against what a complete survey would have.
+#   sample=parent  all targets with redshifts (reference, ignores OBS)
+#          obs     only the observed galaxies (OBS = 1) are grouped
+#          nnz     every target is grouped; an unobserved one gets the redshift of its nearest
+#                  observed neighbour on the sky (Z_NN)
+#          hybrid  FoF runs on the observed galaxies only; afterwards the unobserved targets (with
+#                  Z_NN) are added to the catalogue: they enter the group table (luminosity) and
+#                  the refinement can absorb them; attach=1 also puts every unobserved target into
+#                  the group of its nearest observed neighbour when that one is grouped
+#   comp   completeness c used in the linking lengths, b -> b c^(-1/3) (Nessie's convention):
+#          psel = the input selection probability P_SEL of each galaxy; ang:R = observed/target
+#          ratio within R comoving Mpc (projected) around each galaxy (Nessie's
+#          calculate_completeness). The expectation of the density term is scaled by c too.
+#   llunobs=f (sample=nnz): linking lengths of the unobserved targets (borrowed redshift) are
+#          multiplied by f, so they link only to close neighbours (default 1)
+#   weights=1 (sample=obs): group luminosity and richness are sums with w = 1/P_SEL, used in the
+#          calibrated mass and in the richness selection (n_sel = round(sum w)).
 #
 # dens/eta: local-density term of the linking lengths. Every galaxy counts its neighbours in a
 #   redshift-space cylinder of radius R and half-length L (comoving Mpc, cylinder_counts); with
@@ -32,7 +53,7 @@ suppressPackageStartupMessages({
 
 opt <- list(nu = "0", nz = "", zeval = "0.2", tables = "0", llclip = "3", masscoef = "",
             refine = "", refine_minlogm = "13", refine_iter = "1",
-            dens = "", eta = "0")
+            dens = "", eta = "0", sample = "parent", comp = "none", weights = "0", attach = "0", llunobs = "1")
 for (a in commandArgs(trailingOnly = TRUE)) {
   kv <- strsplit(a, "=", fixed = TRUE)[[1]]
   opt[[kv[1]]] <- kv[2]
@@ -51,6 +72,22 @@ gal <- as.data.table(as.data.frame(tab))
 rm(tab)
 gal[, Z := as.numeric(Z)]
 message(sprintf("%d galaxies, %.1f deg2", nrow(gal), meta$area_deg2))
+
+gal[, ROW := .I - 1L]   # 0-based row in the region file
+# true halos from the parent catalogue (n_par: members among all targets)
+halos <- gal[, .(M200B = HALO_MASS[1], z_halo = median(Z_COSMO), n_par = .N), by = TRUE_GID]
+setnames(halos, "TRUE_GID", "halo_id")
+if (opt$sample != "parent") {
+  if (!"OBS" %in% names(gal)) stop("sample=", opt$sample, " needs OBS (make_collisions.py)")
+  if (opt$sample == "obs") {
+    gal <- gal[OBS == 1]
+  } else {
+    gal[OBS == 0, Z := as.numeric(Z_NN)]
+  }
+  message(sprintf("sample=%s: %d galaxies, observed fraction %.3f", opt$sample, nrow(gal),
+                  mean(gal$OBS)))
+}
+fsel <- if (opt$sample == "hybrid") gal$OBS == 1 else rep(TRUE, nrow(gal))   # FoF sample
 
 # ---- mean density rho(z) [Mpc^-3] ----
 if (nzchar(opt$nz)) {
@@ -72,6 +109,23 @@ if (nzchar(opt$nz)) {
 
 cat_obj <- RedshiftCatalog$new(gal$RA, gal$DEC, gal$Z, rho, cosmo)
 cat_obj$set_completeness()
+cat_fof <- if (all(fsel)) cat_obj else
+  RedshiftCatalog$new(gal$RA[fsel], gal$DEC[fsel], gal$Z[fsel], rho, cosmo)
+compl <- rep(1, sum(fsel))
+if (opt$comp == "psel") {
+  compl <- pmax(as.numeric(gal$P_SEL[fsel]), 0.05)
+} else if (startsWith(opt$comp, "ang:")) {
+  rc <- as.numeric(sub("ang:", "", opt$comp))
+  tgt <- as.data.table(as.data.frame(read_parquet(opt$region, col_select = c("RA", "DEC"))))
+  rad <- rc / cosmo$comoving_distance(gal$Z[fsel]) * 180 / pi
+  cat_fof$calculate_completeness(tgt$RA, tgt$DEC, rad)
+  compl <- pmax(cat_fof$completeness, 0.05)
+  rm(tgt)
+}
+cat_fof$set_completeness(compl)
+if (opt$comp != "none") message(sprintf("completeness %s: median %.3f, 10%% %.3f", opt$comp,
+                                        median(compl), quantile(compl, 0.1)))
+wgal <- if (opt$weights == "1") pmin(1 / pmax(as.numeric(gal$P_SEL), 0.05), 20) else NULL
 
 abs_mag <- gal$R_MAG_ABS + 5 * log10(H)   # M - 5 log h -> M for h = 0.6736
 
@@ -80,8 +134,6 @@ true_gid <- as.integer(gal$TRUE_GID)
 halo_n_all <- tabulate(true_gid + 1L)
 cat_obj$mock_group_ids <- ifelse(halo_n_all[true_gid + 1L] >= 2L, true_gid, -1L)
 
-halos <- gal[, .(M200B = HALO_MASS[1], z_halo = median(Z_COSMO)), by = TRUE_GID]
-setnames(halos, "TRUE_GID", "halo_id")
 
 hmean <- function(a, b) ifelse(a + b > 0, 2 * a * b / (a + b), 0)
 
@@ -99,7 +151,14 @@ calibrated_logmass <- function(gt) {
 }
 
 group_masses <- function(gt) {
-  data.table(group_id = as.integer(gt$group_id), M_est = gt$estimated_mass * H,
+  if (!is.null(wgal)) {   # weighted luminosity and richness (sample=obs, weights=1)
+    ids <- cat_obj$group_ids
+    ws <- data.table(g = ids, w = wgal, l = 10^(-0.4 * abs_mag))[g != -1, .(nw = sum(w), lw = sum(w * l)), by = g]
+    m <- match(gt$group_id, ws$g)
+    gt$total_absolute_mag <- -2.5 * log10(ws$lw[m])
+    gt$multiplicity <- ws$nw[m]
+  }
+  data.table(n_sel = round(as.numeric(gt$multiplicity)),group_id = as.integer(gt$group_id), M_est = gt$estimated_mass * H,
              M_raw = gt$mass_proxy * H, M_vd = gt$vd_corrected_mass * H,
              r50 = gt$r50, r100 = gt$r100, rsigma = gt$rsigma,
              sigma_v = gt$velocity_dispersion_gap, tot_absmag = gt$total_absolute_mag,
@@ -147,7 +206,7 @@ population_metrics <- function(group_ids, gmass) {
                   n_best = ov$group_n_best)
   h <- data.table(halo_id = ov$halo_id, n = ov$halo_n, best_group = ov$halo_best_group,
                   n_best = ov$halo_n_best)
-  h <- merge(h, halos, by = "halo_id")
+  h <- merge(halos, h, by = "halo_id", all.x = TRUE)   # halos with no galaxy in the sample too
   gz <- data.table(group_id = group_ids, Z = gal$Z)[group_id != -1, .(z_grp = median(Z)), by = group_id]
   g <- merge(g, gz, by = "group_id")
   g <- merge(g, gmass, by = "group_id", all.x = TRUE)
@@ -157,17 +216,17 @@ population_metrics <- function(group_ids, gmass) {
   g[, loose := n_best / n >= 0.5]
   g[, uniq := loose & halo_best_group == group_id]
   g[, bij := uniq & halo_n_best / halo_n >= 0.5]
-  h <- merge(h, g[, .(best_group = group_id, g_best_halo = best_halo, g_n = n, g_n_best = n_best,
-                      g_M_sel = M_sel)], by = "best_group", all.x = TRUE)
-  h[, rec := !is.na(g_best_halo) & g_best_halo == halo_id & g_n_best / g_n >= 0.5]
+  h <- merge(h, g[, .(best_group = group_id, g_best_halo = best_halo, g_n = n_sel, g_n_best = n_best,
+                      g_M_sel = M_sel, n_grp = n)], by = "best_group", all.x = TRUE)
+  h[, rec := !is.na(g_best_halo) & g_best_halo == halo_id & g_n_best / n_grp >= 0.5]
   h[, rec_bij := rec & n_best / n >= 0.5]
 
   out <- list()
   for (nmin in c(2L, 3L, 5L)) {
-    gs <- g[n >= nmin & z_grp < zeval_max]
+    gs <- g[n_sel >= nmin & z_grp < zeval_max]
     for (lm in c(12.5, 13.0, 13.5)) {
       mcut <- 10^lm
-      hs <- h[M200B >= mcut & n >= nmin & z_halo < zeval_max]
+      hs <- h[M200B >= mcut & n_par >= nmin & z_halo < zeval_max]   # parent richness
       gm <- gs[M_sel >= mcut]
       tag <- sprintf("N%d_M%.1f", nmin, lm)
       out[[paste0("ngrpM_", tag)]] <- nrow(gm)
@@ -183,6 +242,10 @@ population_metrics <- function(group_ids, gmass) {
       out[[paste0("compsel_", tag)]] <- comps <- mean(hs$rec & hs$g_n >= gmin &
                                                      !is.na(hs$g_M_sel) & hs$g_M_sel >= mcut / 10^0.5)
       out[[paste0("fomsel_", tag)]] <- hmean(puru, comps)
+      ho <- hs[!is.na(n) & n >= nmin]   # halos that keep >= N members in the sample
+      out[[paste0("nhaloobs_", tag)]] <- nrow(ho)
+      out[[paste0("compselobs_", tag)]] <- mean(ho$rec & ho$g_n >= gmin & !is.na(ho$g_M_sel) &
+                                                ho$g_M_sel >= mcut / 10^0.5)
       out[[paste0("fomstrict_", tag)]] <- hmean(puru, out[[paste0("compstrict_", tag)]])
       out[[paste0("fom_", tag)]] <- hmean(pur, comp)
       out[[paste0("fomuniq_", tag)]] <- hmean(puru, comp)
@@ -194,28 +257,45 @@ population_metrics <- function(group_ids, gmass) {
   list(metrics = out, groups = g, halos = h)
 }
 
+# hybrid, attach=1: an unobserved target joins the group of its nearest observed neighbour
+attach_to_nn <- function(ids) {   # NN_IDX: 0-based row of the nearest observed target
+  iu <- which(!fsel)
+  ids[iu] <- ids[as.integer(gal$NN_IDX[iu]) + 1L]
+  ids
+}
+
 rows <- list()
 dens_ratio <- NULL
 if (nzchar(opt$dens)) {
   dp <- nums(opt$dens)
   t0 <- Sys.time()
-  cnt <- cylinder_counts(gal$RA, gal$DEC, cosmo$comoving_distance(gal$Z), dp[1], dp[2])
-  dens_ratio <- (cnt + 1) / (rho(gal$Z) * pi * dp[1]^2 * 2 * dp[2] + 1)
+  zf <- gal$Z[fsel]
+  cnt <- cylinder_counts(gal$RA[fsel], gal$DEC[fsel], cosmo$comoving_distance(zf), dp[1], dp[2])
+  dens_ratio <- (cnt + 1) / (compl * rho(zf) * pi * dp[1]^2 * 2 * dp[2] + 1)
   message(sprintf("cylinder counts (R=%g, L=%g Mpc): %.1fs, median ratio %.2f", dp[1], dp[2],
                   as.numeric(Sys.time() - t0, units = "secs"), median(dens_ratio)))
 }
 etas <- nums(opt$eta)
 
 for (clip in clips) for (nu in nus) for (eta in etas) {
-  ll_scale <- if (nu == 0) NULL else luminosity_ll_scale(abs_mag, gal$Z, nu, max_scale = clip)
+  ll_scale <- if (nu == 0) NULL else luminosity_ll_scale(abs_mag[fsel], gal$Z[fsel], nu, max_scale = clip)
   if (eta != 0) {
     if (is.null(dens_ratio)) stop("eta needs dens=R,L")
     fd <- pmin(pmax(dens_ratio^(-eta), 0.3), 1.5)
     ll_scale <- if (is.null(ll_scale)) fd else ll_scale * fd
   }
+  if (opt$llunobs != "1" && opt$sample == "nnz") {
+    fu <- ifelse(gal$OBS == 1, 1, as.numeric(opt$llunobs))
+    ll_scale <- if (is.null(ll_scale)) fu else ll_scale * fu
+  }
   for (b0 in b0s) for (r0 in r0s) {
     t0 <- Sys.time()
-    cat_obj$run_fof(b0 = b0, r0 = r0, ll_scale = ll_scale)
+    cat_fof$run_fof(b0 = b0, r0 = r0, ll_scale = ll_scale)
+    if (!all(fsel)) {   # hybrid: map onto all targets, unobserved ones start ungrouped
+      ids <- rep(-1L, nrow(gal)); ids[fsel] <- cat_fof$group_ids
+      if (opt$attach == "1") ids <- attach_to_nn(ids)
+      cat_obj$group_ids <- ids
+    }
     t_fof <- as.numeric(Sys.time() - t0, units = "secs")
     s2 <- cat_obj$compare_to_mock(min_group_size = 2)
     s5 <- cat_obj$compare_to_mock(min_group_size = 5)
@@ -252,10 +332,11 @@ for (clip in clips) for (nu in nus) for (eta in etas) {
       tag <- paste0(sprintf("b%.3f_r%.1f_nu%.2f", b0, r0, nu), if (eta != 0) sprintf("_eta%.2f", eta) else "")
       write_parquet(pm$groups, sprintf("%s_grouptable_%s.parquet", opt$out, tag))
       write_parquet(pm$halos, sprintf("%s_halotable_%s.parquet", opt$out, tag))
-      ll <- cat_obj$linking_lengths(b0, r0, ll_scale = ll_scale)
-      write_parquet(data.frame(group_id = cat_obj$group_ids,
-                               ll_pos_mpc = ll$pos * ll$comoving_distances, ll_los_mpc = ll$los,
-                               ll_scale = if (is.null(ll_scale)) 1 else ll_scale),
+      ll <- cat_fof$linking_lengths(b0, r0, ll_scale = ll_scale)
+      full <- function(x) { y <- rep(NA_real_, nrow(gal)); y[fsel] <- x; y }   # NA: not in the FoF
+      write_parquet(data.frame(group_id = cat_obj$group_ids, row_idx = gal$ROW, z_used = gal$Z,
+                               ll_pos_mpc = full(ll$pos * ll$comoving_distances), ll_los_mpc = full(ll$los),
+                               ll_scale = full(if (is.null(ll_scale)) 1 else ll_scale)),
                     sprintf("%s_groups_%s.parquet", opt$out, tag))
     }
   }

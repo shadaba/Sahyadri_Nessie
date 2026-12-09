@@ -447,8 +447,120 @@ any luminosity-based estimator depends on the galaxy--halo connection. It has to
 mocks that match the data's clustering and luminosity function, or marginalised over a set of HOD
 models.
 
+\subsection{Targeting incompleteness: a simple fibre-collision model}\label{sec:collisions}
+Full target assignment is being built in a separate project. As a stand-in,
+\code{make\_collisions.py} applies a density-dependent selection to the region (the parent catalogue
+is the target list).
+\begin{itemize}
+  \item Every target counts the other targets within the fibre scale, $n_f$
+        ($\theta_f=55''$). Its selection probability is a known input,
+        $p=\min(1,\,K/(1+n_f))^\alpha$ with a floor of 0.05 ($K$ = effective passes, $\alpha=1$).
+  \item ONE realisation is drawn (independent Bernoulli, fixed seed): \code{OBS}=1 galaxies have a
+        redshift. The probability \code{P\_SEL}, the redshift of the nearest observed target on the
+        sky (\code{Z\_NN}) and its row (\code{NN\_IDX}) are stored.
+  \item Truth is always the parent: a target halo has $\ge N$ members among all targets
+        (\code{n\_par}), so completeness counts what a complete survey would find. The richness
+        tolerance (a group of $\ge3$ members recovers a halo of $\ge5$) applies to the observed
+        group as before.
+\end{itemize}
+On r4 (NFW), the region has 957k targets; $\langle n_f\rangle=1.10$, and 49\% have no neighbour.
+\begin{center}
+\begin{tabular}{lcccc}
+\toprule
+ & observed & centrals & satellites & target halos keeping $\ge3$ ($\ge5$) observed \\
+\midrule
+$K=2$ (mild)   & 0.908 & 0.939 & 0.732 & 0.975 (0.815) \\
+$K=1$ (severe) & 0.700 & 0.740 & 0.478 & 0.838 (0.544) \\
+\bottomrule
+\end{tabular}
+\end{center}
+Only 18--25\% of the unobserved targets have a nearest observed neighbour within 500\,km/s: in this
+deep ($z<0.25$) sample, most angular neighbours are projections.
+
+\paragraph{How the group finder is set up} (\code{run\_nessie.R sample=}):
+\begin{description}
+  \item[\code{obs}] FoF on the observed galaxies only. Optional \code{comp=psel}: Nessie's
+        completeness correction of the linking lengths, $b\to b\,c^{-1/3}$ with $c$ =
+        \code{P\_SEL}. \code{comp=ang:R} instead uses the observed/target ratio within $R$\,Mpc.
+        Optional \code{weights=1}: group luminosity and richness summed with $w=1/p$.
+  \item[\code{nnz}] Every target is grouped; an unobserved one takes the redshift of its nearest
+        observed neighbour (as in Yang et al.\ 2007). \code{llunobs=f} scales its linking lengths.
+  \item[\code{hybrid}] FoF on the observed galaxies; the unobserved targets (with \code{Z\_NN})
+        are added afterwards. They enter the group luminosity and the refinement, and with
+        \code{attach=1} they join the group of their nearest observed neighbour.
+\end{description}
+In every mode the E3 mass and the ML step are \emph{retrained on a collided training mock} (r3,
+independent draw, seed 2) and tested on collided r4. This is possible because the selection
+probability is known, so the mocks can carry the same incompleteness as the data. The ML step gets
+four more features: mean \code{P\_SEL} of the members, $\sum 1/p$, the weighted luminosity, and the
+fraction of members without their own redshift.
+
+\begin{table}[h]
+\centering
+\caption{Held-out r4 (NFW) with fibre collisions: purity / completeness, $N\ge5$,
+$M\ge10^{13}\,\Msun$, setting D grouping. ``Sahyadri E3'' uses the mass calibration from
+complete mocks; ``retrained'' uses E3 and the ML step (cut 0.4) trained on collided r3. ``Perfect
+mass'' selects with the true mass of the dominant halo (the grouping ceiling). Without collisions:
+0.907 / 0.919 (E3), 0.936 / 0.909 (ML), perfect mass 0.943 / 0.923.}
+\label{tab:coll}
+\begin{tabular}{lccc}
+\toprule
+mode & Sahyadri E3 & retrained (E3 + ML) & perfect mass \\
+\midrule
+\multicolumn{4}{l}{$K=2$ (91\% observed)} \\
+obs                          & 0.887 / 0.638 & 0.870 / 0.686 & 0.903 / 0.730 \\
+obs, comp=psel               & 0.877 / 0.656 & & \\
+obs, comp=psel, weights      & 0.806 / 0.708 & & \\
+hybrid, attach               & 0.811 / 0.781 & 0.870 / 0.760 & 0.850 / 0.806 \\
+nnz                          & 0.786 / 0.879 & 0.857 / 0.862 & \\
+nnz, llunobs=0.5             & & \textbf{0.860 / 0.856} & 0.809 / 0.901 \\
+\midrule
+\multicolumn{4}{l}{$K=1$ (70\% observed)} \\
+obs                          & 0.873 / 0.314 & 0.826 / 0.400 & \\
+hybrid, attach               & 0.604 / 0.552 & 0.775 / 0.514 & \\
+nnz                          & 0.505 / 0.788 & 0.744 / 0.726 & \\
+nnz, llunobs=0.5             & & \textbf{0.759 / 0.741} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Grouping the observed galaxies alone loses the halos.} Even with perfect mass the
+        completeness ceiling is 0.73 at $K=2$, although 97.5\% of the target halos keep $\ge3$
+        observed members. Collisions remove satellites from the dense cores, so FoF chains break.
+        Nessie's completeness-scaled linking lengths change this by only 0.02.
+  \item \textbf{Galaxies without redshifts must stay in the catalogue.} With the nearest-neighbour
+        redshift (\code{nnz}), the grouping ceiling is back at 0.90 completeness. The cost is
+        purity: three quarters of the borrowed redshifts belong to a projected galaxy and create
+        blends.
+  \item \textbf{Retraining on collided mocks recovers purity.} The ML step, given the fraction of
+        borrowed redshifts and the selection probabilities, lifts \code{nnz} from 0.79 to 0.86
+        purity at the same completeness. At $K=2$ the best set-up gives 0.86 / 0.86, against
+        0.94 / 0.91 without collisions. Shortening the borrowed galaxies' linking lengths or
+        changing $b_0$ moves the balance by about 0.01.
+  \item \textbf{$1/p$ weights do not help the selection.} They are unbiased on average, but their
+        noise scatters many low-mass groups above the threshold (purity drops 0.08).
+  \item At $K=1$ (half the satellites lost), the best set-up (\code{nnz}, llunobs=0.5) gives 0.76 / 0.74.
+\end{itemize}
+
+\paragraph{Recommended set-up for a survey with known selection probabilities.}
+\begin{enumerate}
+  \item Keep every target. Give an unobserved one the redshift of its nearest observed neighbour
+        and run the same FoF (setting D).
+  \item Apply the survey's selection to the training mocks (one realisation each, with
+        \code{P\_SEL}). Calibrate the group mass and train the ML step there, with
+        incompleteness features: $\bar p$, $\sum1/p$, weighted luminosity, the fraction of
+        borrowed redshifts.
+  \item Use the selection probabilities as features and for the mock calibration, not as
+        $1/p$ weights in the mass proxy.
+\end{enumerate}
+
 \subsection{Open issues}
 \begin{itemize}
+  \item Fibre collisions (\S\ref{sec:collisions}): at 91\% redshift completeness the population
+        scores drop from about 0.92 to 0.86. The independent-Bernoulli model ignores the pair
+        anti-correlation of real fibre assignment; the real assignment will tell how pessimistic
+        or optimistic this is.
   \item The mass scale depends on the galaxy--halo connection: about 0.07--0.1\,dex between
         Sahyadri and AbacusSummit (\S\ref{sec:abacus}). Training on a mix of HOD models, or
         fitting a mass-scale nuisance parameter, would make the selection more robust.
@@ -499,8 +611,10 @@ package or a file on the original author's machine).
 \code{run\_nessie.R}, \code{run\_all\_mocks.sh}, \code{summarize\_validation.py},
 \code{plot\_results.py}, \code{diag\_halo\_extent.py}, \code{install\_cluster.sh},
 \code{diag\_clusters.py}, \code{mass\_calib.py}, \code{plot\_mass\_calib.py},
-\code{diag\_failures.py}, \code{group\_classifier.py}, \code{ml\_postprocess.py}.
-More \code{run\_nessie.R} options: \code{dens=R,L}, \code{eta=}.
+\code{diag\_failures.py}, \code{group\_classifier.py}, \code{ml\_postprocess.py},
+\code{make\_collisions.py}.
+More \code{run\_nessie.R} options: \code{dens=R,L}, \code{eta=}; for collisions \code{sample=}, \code{comp=},
+\code{weights=}, \code{attach=}, \code{llunobs=}.
 New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine=fR,fv},
 \code{refine\_minlogm=}, \code{refine\_iter=}.
 
@@ -516,7 +630,10 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
   \item Remove the residual mass bias; test a radius term and a binned correction.
   \item Larger area and the AbacusSummit small-box mocks (a different galaxy model) to test
         how well the mass calibration and refinement transfer.
-  \item Targeting incompleteness: random and fibre-collision-like sampling, then re-tune.
+  \item Started: targeting incompleteness with a simple fibre-collision model
+        (\S\ref{sec:collisions}). Next: a group-aware redshift borrowing (borrow from a
+        neighbour only when it is a group member, else keep the galaxy unlinked), training on
+        several collided mocks, then the real target assignment.
 \end{enumerate}
 
 \end{document}

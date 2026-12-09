@@ -18,6 +18,11 @@ relative to the count expected from a 12 Mpc/h sphere (env3).
 2. Junk score: gradient-boosted classifier for "good" = primary match of a halo with
    M200b >= 10^(logM - 0.5), trained on groups selected with the ML mass (n >= 5, M >= 10^13),
    with out-of-fold ML masses so the training mass has realistic errors.
+Fibre collisions (region from make_collisions.py, run with sample=obs/nnz/hybrid): the galaxies
+are taken from the rows of the run (row_idx, redshift z_used), the target halos keep their parent
+richness (n_par), and three more features describe the incompleteness of each group: the mean
+selection probability of its members (pbar), the weighted richness sum 1/P_SEL (n_w) and the
+weighted luminosity (logLw), and the fraction of members without their own redshift (f_unobs). The feature list is stored with the model.
 Apply prints the population metrics as in run_nessie.R (richness tolerance: a group with >= 3
 members recovers a halo with >= 5): for the E3 mass, the ML mass, and the ML mass plus the junk cut
 (only groups with ML mass >= 10^logM are dropped). With out_suffix it writes
@@ -62,12 +67,23 @@ def environment(gal, G):
     return pd.Series(env, index=cen.index)
 
 
+FEAT_P = ["pbar", "n_w", "logLw", "f_unobs"]
+
+
 def load(region, prefix):
     G = pd.read_parquet(glob.glob(prefix + "_grouptable_*.parquet")[0])
     Hh = pd.read_parquet(glob.glob(prefix + "_halotable_*.parquet")[0])
-    gal = pq.read_table(region, columns=["RA", "DEC", "Z", "R_MAG_ABS"]).to_pandas()
-    gal["group_id"] = pq.read_table(glob.glob(prefix + "_groups_*.parquet")[0],
-                                    columns=["group_id"]).column(0).to_numpy()
+    if "n_par" not in Hh:
+        Hh["n_par"] = Hh.n
+    Hh["n_par"] = Hh.n_par.fillna(0)
+    cols = pq.read_schema(region).names
+    gal = pq.read_table(region, columns=["RA", "DEC", "Z", "R_MAG_ABS"] +
+                        (["P_SEL", "OBS"] if "P_SEL" in cols else [])).to_pandas()
+    grp = pq.read_table(glob.glob(prefix + "_groups_*.parquet")[0]).to_pandas()
+    if "row_idx" in grp:                       # rows and redshifts used by the run
+        gal = gal.iloc[grp.row_idx.values].reset_index(drop=True)
+        gal["Z"] = grp.z_used.values
+    gal["group_id"] = grp.group_id.values
     m = gal[gal.group_id >= 0].sort_values(["group_id", "R_MAG_ABS"])
     m["rank"] = m.groupby("group_id").cumcount()
     m["L"] = -0.4 * (m.R_MAG_ABS + 20)                 # log10 L in units of M - 5log h = -20
@@ -78,6 +94,12 @@ def load(region, prefix):
     G["gap12"] = 2.5 * (G.L1 - G.L2)
     G["logL"] = np.log10((10 ** m.L).groupby(m.group_id).sum()).reindex(G.index)
     G["bcg_frac"] = 10 ** (G.L1 - G.logL)
+    if "P_SEL" in m:
+        w = 1 / m.P_SEL.clip(lower=0.05)
+        G["pbar"] = m.P_SEL.groupby(m.group_id).mean().reindex(G.index)
+        G["n_w"] = w.groupby(m.group_id).sum().reindex(G.index)
+        G["f_unobs"] = (1 - m.OBS).groupby(m.group_id).mean().reindex(G.index)
+        G["logLw"] = np.log10((w * 10 ** m.L).groupby(m.group_id).sum()).reindex(G.index)
     G["n_bright"] = (m.R_MAG_ABS < -20.5).groupby(m.group_id).sum().reindex(G.index)
     G = G.reset_index()
     G["lmsel"] = np.log10(G.M_sel)
@@ -93,9 +115,9 @@ def population(G, Hh, lmass, keep=None, nmin=5, lm=13.0):
     sel = (G.n >= nmin) & (G.z_grp < ZMAX) & (lmass >= lm) & acc
     pur = np.mean(G.uniq[sel] & (G.M_best[sel] >= 10 ** (lm - 0.5)))
     gl = pd.Series(np.where(acc, lmass, -np.inf), index=G.group_id)
-    t = Hh[(Hh.M200B >= 10**lm) & (Hh.n >= nmin) & (Hh.z_halo < ZMAX)]
+    t = Hh[(Hh.M200B >= 10**lm) & (Hh.n_par >= nmin) & (Hh.z_halo < ZMAX)]   # parent richness
     glm = gl.reindex(t.best_group).values
-    comp = np.mean(t.rec & (t.g_n >= min(nmin, 3)) & (glm >= lm - 0.5))
+    comp = np.mean(t.rec.fillna(False).astype(bool) & (t.g_n >= min(nmin, 3)) & (glm >= lm - 0.5))
     return pur, comp, 2 * pur * comp / (pur + comp)
 
 
@@ -113,8 +135,9 @@ if sys.argv[1] == "train":
     region, prefix, model = sys.argv[2:5]
     target = sys.argv[5] if len(sys.argv) > 5 else "dominant"
     G, _ = load(region, prefix)
+    feat = FEAT + (FEAT_P if "pbar" in G else [])
     tr = G[(G.n >= 2) & (G.z_grp < ZMAX) & (G.uniq if target == "uniq" else True)]
-    reg = gbr().fit(tr[FEAT], tr.ltrue)
+    reg = gbr().fit(tr[feat], tr.ltrue)
     # out-of-fold masses for every group, to train the classifier on realistic mass errors
     oof = np.full(len(G), np.nan)
     use = (G.n >= 2).values
@@ -124,13 +147,13 @@ if sys.argv[1] == "train":
         fit_rows = G.iloc[ia]
         if target == "uniq":
             fit_rows = fit_rows[fit_rows.uniq]
-        oof[ib] = gbr().fit(fit_rows[FEAT], fit_rows.ltrue).predict(G.iloc[ib][FEAT])
+        oof[ib] = gbr().fit(fit_rows[feat], fit_rows.ltrue).predict(G.iloc[ib][feat])
     G["lml"] = oof
     sel = (G.n >= 5) & (G.z_grp < ZMAX) & (G.lml >= 13)
     good = G.uniq & (G.M_best >= 10**12.5)
-    Xc = G[sel][FEAT].assign(lml=G.lml[sel])
+    Xc = G[sel][feat].assign(lml=G.lml[sel])
     clf = gbc().fit(Xc, good[sel])
-    joblib.dump({"reg": reg, "clf": clf, "target": target}, model)
+    joblib.dump({"reg": reg, "clf": clf, "target": target, "feat": feat}, model)
     print(f"trained on {prefix}: {len(tr)} groups for mass ({target}), {sel.sum()} for the classifier "
           f"(good fraction {good[sel].mean():.3f})")
 else:
@@ -140,8 +163,9 @@ else:
     for spec in sys.argv[3].split(","):
         region, prefix = spec.split(":")
         G, Hh = load(region, prefix)
-        lml = mdl["reg"].predict(G[FEAT])
-        p = mdl["clf"].predict_proba(G[FEAT].assign(lml=lml))[:, 1]
+        feat = mdl.get("feat", FEAT)
+        lml = mdl["reg"].predict(G[feat])
+        p = mdl["clf"].predict_proba(G[feat].assign(lml=lml))[:, 1]
         u = G.uniq & (G.n >= 3) & (G.z_grp < ZMAX)
         print(f"\n{prefix}  (mass target {mdl['target']})")
         print(f"  scatter on primary matches, N>=3: E3 {np.std(G.lmsel[u] - G.ltrue[u]):.3f}  "

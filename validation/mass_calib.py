@@ -77,9 +77,10 @@ def population(g, h, logm):
     for nmin, lc in [(5, 13.0), (3, 13.0), (5, 13.5), (3, 12.5), (2, 13.0)]:
         gs = g[(g.n >= nmin) & (g.z_grp < zmax) & (g.lm >= lc)]
         pur = np.mean(gs.uniq & (np.log10(gs.M_best) >= lc - 0.5)) if len(gs) else 0
-        hs = hb[(hb.M200B >= 10 ** lc) & (hb.n >= nmin) & (hb.z_halo < zmax)]
+        npar = hb.n_par if "n_par" in hb else hb.n     # parent richness (fibre-collision runs)
+        hs = hb[(hb.M200B >= 10 ** lc) & (npar >= nmin) & (hb.z_halo < zmax)]
         # richness tolerance as in run_nessie.R: a >= min(N, 3)-member group recovers the halo
-        comp = np.mean(hs.rec & (hs.g_n >= min(nmin, 3)) & (hs.g_lm >= lc - 0.5))
+        comp = np.mean(hs.rec.fillna(False).astype(bool) & (hs.g_n >= min(nmin, 3)) & (hs.g_lm >= lc - 0.5))
         out[f"N{nmin}_M{lc}"] = (pur, comp, 2 * pur * comp / (pur + comp) if pur + comp else 0)
     return out
 
