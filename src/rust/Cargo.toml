@@ -9,6 +9,6 @@ name = 'Nessie'
 
 [dependencies]
 extendr-api = '*'
-fof = "0.1.16"
+fof = { path = "vendor/fof" }  # vendored fof 0.1.16 (MIT), patched: see vendor/fof/PATCHES.md
 randoms = "0.2.2"
 rayon = "1.11.0"

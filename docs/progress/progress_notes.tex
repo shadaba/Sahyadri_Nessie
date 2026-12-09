@@ -1,0 +1,230 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{placeins}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\newcommand{\Msun}{h^{-1}\mathrm{M}_\odot}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{Validating the Nessie group finder on Sahyadri cut-sky mocks\\[2pt]
+\large Progress notes}
+\author{Sahyadri\_Nessie fork}
+\date{Last updated: 9 December 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+%======================================================================
+\section{Goal and plan}
+We validate the Nessie friends-of-friends (FoF) group finder (Lambert et al., based on
+Robotham et al.\ 2011) on the Sahyadri BGS-like cut-sky mocks and improve it where needed.
+\begin{enumerate}
+  \item Review the code base and map it.
+  \item Run the group finder on Sahyadri mocks and compare with the true host halos.
+  \item Score completeness and purity, both as Nessie defines them ($S_\mathrm{tot}$) and at the
+        population level (\S\ref{sec:metrics}), giving priority to the population level.
+  \item Once groups are recovered well: include targeting incompleteness, find the limitations
+        of the finder and fix them.
+\end{enumerate}
+
+%======================================================================
+\section{Data and set-up}
+\paragraph{Mocks.} Sahyadri L200N2048 realisations r3, r4, r5, snapshot 82 ($z=0.2013$),
+replicated full-sky cut-skies to $z<0.6$, $r<20.2$, v0.1 spectroscopic HOD; satellites either on a
+truncated NFW profile (\code{satnfw}) or on dark-matter particles (\code{satparticles}). About 64\,M
+galaxies each. Cosmology $\Omega_\mathrm{m}=0.3138$, $h=0.6736$. The true group of a galaxy is
+its host halo, identified by the pair (\code{HALO\_ID}, \code{REPLICA}); halo mass is $M_{200b}$.
+
+\paragraph{Test region.} RA $100$--$140^\circ$, Dec $\pm15^\circ$ (1186\,deg$^2$), $z<0.25$
+(about 0.96\,M galaxies per mock); all scores use $z<0.2$ to avoid the redshift edge.
+
+\paragraph{Computing.} Everything runs under \code{/user1/shadab/sahyadri\_nessie} (shared by
+pride, swarm and leap) with a conda environment holding R~4.4 and Rust. The package builds on
+pride and runs on pride and swarm (Ubuntu 22.04). leap (CentOS~7, glibc~2.17) is too old for
+current Rust and is used only to cut regions out of the mocks with Python.
+
+%======================================================================
+\section{Code map and issues found}
+\begin{itemize}
+  \item \code{R/catalog.R}: \code{RedshiftCatalog}. Linking lengths: on the sky
+        $b_i = b_0\,\bar n(z_i)^{-1/3} C_i^{-1/3}$, along the line of sight $b_i R(z_i)$ with
+        $R = r_0 (1+z)/E(z)$; both capped by the virial radius and velocity dispersion of a
+        $10^{15}\,\mathrm{M}_\odot$ halo.
+  \item \code{R/helper\_funcs.R}: density function $\bar n(z)$, tuning with Highlander,
+        validators.
+  \item \code{src/rust/src/lib.rs}: extendr wrappers around the \code{fof} crate (links, group
+        properties, $S$-score, completeness).
+\end{itemize}
+Issues: a hard \code{library(Highlander)} although it is only suggested (fixed); the documentation
+says kpc for a virial radius returned in Mpc; \code{max\_stellar\_mass} is a halo mass in
+$\mathrm{M}_\odot$ (not $\Msun$); the performance problems and the non-deterministic $S$-score of
+\S\ref{sec:speed}.
+
+%======================================================================
+\section{Metrics}\label{sec:metrics}
+For every found group the Rust function \code{group\_halo\_overlap} gives the halo contributing
+most members, and for every halo the group holding most of its members.
+\begin{itemize}
+  \item \textbf{Nessie / Robotham+2011}: $S_\mathrm{tot}=E_\mathrm{tot}Q_\mathrm{tot}$ for
+        groups of at least 2 or 5 members.
+  \item \textbf{Bijective}: a group and a halo match if each holds $\ge50\%$ of the other's
+        members.
+  \item \textbf{Population level (adopted)}. Halo sample: $M_{200b}\ge M_\mathrm{cut}$ and at
+        least $N$ members in the catalogue. Group sample: at least $N$ members and Nessie mass
+        estimate $M_\mathrm{est}\ge M_\mathrm{cut}$.
+        \emph{Purity} (\code{puruniq}): fraction of the group sample whose majority halo
+        ($\ge50\%$ of the members) has $M_{200b}\ge M_\mathrm{cut}/10^{0.5}$ and has this group
+        as its main group, so fragments of a split halo count as impure.
+        \emph{Completeness} (\code{compsel}): fraction of the halo sample whose main group has the
+        halo as its majority halo and itself passes the group selection with
+        $M_\mathrm{est}\ge M_\mathrm{cut}/10^{0.5}$.
+        \code{fomsel} is their harmonic mean.
+\end{itemize}
+An earlier, looser definition (a halo counted as recovered if any core of it was found) was
+optimised by ever-smaller linking lengths, which produce pure but undersized groups; requiring the
+same selection on both sides removes that degeneracy. With it, the population score and the
+bijective score agree closely.
+
+%======================================================================
+\section{Results}
+
+\subsection{Default linking lengths fragment massive halos}
+With $b_0=0.05$ the transverse linking length is $0.24$\,Mpc against a mean separation of
+$4.8$\,Mpc. In $10^{14}\,\Msun$ halos the median satellite lies $2.5$ linking lengths from its
+central and only 7\% of satellites link directly to it, so rich halos break into pieces.
+Figure~\ref{fig:grid1} shows the first $(b_0, r_0)$ scan.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/grid1_r3.png}
+  \caption{First scan on r3 (region $n(z)$, no luminosity term). $S_\mathrm{tot}$ and
+  population/bijective purity and completeness for $M\ge10^{13}\,\Msun$, $N\ge5$. Here purity
+  used the earlier, looser definition.}
+  \label{fig:grid1}
+\end{figure}
+
+\subsection{Full-sky $n(z)$}
+Using the smoothed full-sky $n(z)$ of each mock instead of the region's own changes the scores
+by less than 0.002, so large-scale structure in the region's $n(z)$ was not a limitation.
+
+\subsection{Luminosity-dependent linking lengths}
+New option: each galaxy's linking lengths are multiplied by $(L/L_\mathrm{lim}(z))^{\nu}$
+(\code{luminosity\_ll\_scale}, clipped to $[1/3, 3]$), with $L_\mathrm{lim}(z)$ the faint
+envelope of the sample (99.5th percentile of $M_r$ in $\Delta z=0.005$ bins, made monotonic).
+Figure~\ref{fig:scan} scans $b_0$, $r_0$ and $\nu$. The best population score rises
+from 0.67 ($\nu=0$) through 0.69, 0.71 to 0.73 at $\nu=0.3$ (mean of \code{fomsel} at
+$N\ge5$, $10^{13}$; $N\ge3$, $10^{13}$; $N\ge5$, $10^{13.5}$) and falls again at larger $\nu$;
+the best $b_0$ decreases as $\nu$ grows.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/scan_nu_r3.png}
+  \caption{Scan over $b_0$ (rows within a block), $r_0$ (columns) and $\nu$ (blocks) on r3 with
+  the full-sky $n(z)$. Bold: best value in each panel.}
+  \label{fig:scan}
+\end{figure}
+
+\subsection{All six mocks}
+Table~\ref{tab:val} compares three settings on r3, r4, r5 with both satellite models.
+The tuned setting is the best on all population scores; realisation-to-realisation scatter is
+about 0.01 and particle-placed satellites score about 0.015 lower. $S_\mathrm{tot}$ stays below
+0.3 for every setting tried.
+
+\begin{table}[h]
+\centering
+\caption{Mean over r3, r4, r5 (NFW satellites; particle satellites in brackets) for
+$N\ge5$, $M\ge10^{13}\,\Msun$ unless noted. Data: \code{validation\_summary.csv}.}
+\label{tab:val}
+\begin{tabular}{lccc}
+\toprule
+ & A: tuned & B: best with $\nu=0$ & C: default \\
+ & $b_0=0.045$, $r_0=18$, $\nu=0.3$ & $0.07$, $25$, $0$ & $0.05$, $18$, $0$ \\
+\midrule
+purity (\code{puruniq})        & 0.736 (0.715) & 0.715 (0.693) & 0.788 (0.703) \\
+completeness (\code{compsel})  & 0.759 (0.752) & 0.713 (0.710) & 0.348 (0.337) \\
+\code{fomsel}                  & \textbf{0.747} (0.733) & 0.714 (0.701) & 0.482 (0.456) \\
+\code{fomsel}, $N\ge3$         & \textbf{0.668} (0.661) & 0.586 (0.585) & 0.496 (0.484) \\
+\code{fomsel}, $10^{13.5}$     & \textbf{0.770} (0.760) & 0.742 (0.733) & 0.471 (0.444) \\
+bijective h.\ mean             & 0.740 (0.717) & 0.724 (0.704) & 0.295 (0.263) \\
+$S_\mathrm{tot}$, $N\ge5$      & 0.226 (0.214) & 0.250 (0.247) & 0.028 (0.022) \\
+$S_\mathrm{tot}$, $N\ge2$      & 0.188 (0.184) & 0.160 (0.160) & 0.119 (0.109) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/match_tuned_r3.png}\\[4pt]
+  \includegraphics[width=\textwidth]{figures/match_default_r3.png}
+  \caption{r3 NFW satellites. Top: tuned setting A; bottom: default C. Left: halo completeness
+  against true mass (solid: majority match; dashed: bijective). Middle: purity of found groups
+  against the Nessie mass estimate. Right: Nessie mass against the true mass of the matched
+  halo.}
+  \label{fig:match}
+\end{figure}
+
+\subsection{Open issues}
+\begin{itemize}
+  \item \textbf{Rich clusters.} Above $10^{14}\,\Msun$ only about 60\% of halos have half of
+        their members in one group even with the tuned setting (Fig.~\ref{fig:match}, dashed),
+        and $M_\mathrm{est}$ flattens near $10^{14}$.
+  \item \textbf{Mass estimate.} The Nessie mass estimate has a large scatter at
+        $\sim10^{13}\,\Msun$; a sizeable part of the purity loss comes from the
+        $M_\mathrm{est}$ selection rather than from the grouping.
+\end{itemize}
+
+\FloatBarrier
+%======================================================================
+\section{Code changes}\label{sec:speed}
+The \code{fof} crate (0.1.16, MIT) is vendored in \code{src/rust/vendor/fof}; every change is
+listed in its \code{PATCHES.md}.
+\begin{center}
+\begin{tabular}{lccl}
+\toprule
+step & before & after & check \\
+\midrule
+FoF links + groups & $\approx27$\,s & 0.6--1.2\,s & identical links and partition \\
+group table        & 66--100\,s & 3--5\,s & all 24 columns identical \\
+$S_\mathrm{tot}$   & 7.5\,s & 0.55\,s & deterministic (see below) \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Link finding: a 3D $k$-d tree in comoving coordinates with a per-galaxy search radius
+        $R_i = \tfrac12(\ell^\mathrm{los}_i+\ell^\mathrm{los}_\mathrm{win}) +
+        D_i\,\tfrac12(\theta_i+\theta_\mathrm{win})$, which bounds every linked pair since
+        $\mathbf x_j-\mathbf x_i=(D_j-D_i)\hat u_j + D_i(\hat u_j-\hat u_i)$. The old search
+        scanned a whole line-of-sight shell of the survey per galaxy. Connected components are
+        found by union-find in Rust (\code{fof\_group\_ids}) instead of igraph.
+  \item Group table and $S$-score: members are bucketed once instead of rescanning all galaxies
+        for every group.
+  \item Bug: the $S$-score chose the best match while iterating a randomly ordered hash map,
+        so $S_\mathrm{tot}$ changed by $\sim10^{-5}$ from run to run. Ties now go to the lowest
+        group id.
+  \item New R/Rust functions: \code{group\_halo\_overlap}, \code{luminosity\_ll\_scale} and the
+        \code{ll\_scale} argument of \code{run\_fof}, \code{fof\_group\_ids},
+        \code{fof\_links\_legacy} (old finder, for regression checks).
+\end{itemize}
+Tests: Rust 50 + 3 pass; R 37 tests, 0 failures (5 errors need the optional \code{celestial}
+package or a file on the original author's machine).
+
+\paragraph{Scripts} (\code{validation/}): \code{extract\_region.py}, \code{make\_nz.py},
+\code{run\_nessie.R}, \code{run\_all\_mocks.sh}, \code{summarize\_validation.py},
+\code{plot\_results.py}, \code{diag\_halo\_extent.py}, \code{install\_cluster.sh}.
+
+%======================================================================
+\section{Next steps}
+\begin{enumerate}
+  \item Rich clusters: diagnose why $>10^{14}$ halos fragment; test the GAMA local-density term
+        and a larger clip on the luminosity factor.
+  \item Mass estimates: calibrate $M_\mathrm{est}$ against $M_{200b}$ (multiplicity, luminosity
+        and radius dependence) and re-score purity with the calibrated mass.
+  \item Larger area, the AbacusSummit small-box mocks, then targeting incompleteness.
+\end{enumerate}
+
+\end{document}

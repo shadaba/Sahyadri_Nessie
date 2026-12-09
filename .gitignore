@@ -84,10 +84,22 @@ vignettes/*.pdf
 .Renviron
 
 # pkgdown site
-docs/
+docs/*
+!docs/progress/
 
 # translation temp files
 po/*~
 
 # RStudio Connect folder
 rsconnect/
+
+# build output of the vendored fof crate (cargo test)
+src/rust/vendor/fof/target/
+# LaTeX build products
+docs/progress/*.aux
+docs/progress/*.log
+docs/progress/*.out
+docs/progress/*.toc
+docs/progress/*.fls
+docs/progress/*.fdb_latexmk
+docs/progress/*.synctex.gz

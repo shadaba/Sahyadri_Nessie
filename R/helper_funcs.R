@@ -1,5 +1,3 @@
-library(Highlander)
-
 
 #' Creating randoms catalogue to model the n(z) without underlying large-scale structure
 #' @description
@@ -114,6 +112,9 @@ tune_group_finder <- function(
     n_iterations = c(100, 100),
     nfinal_mcmc = 2500,
     scaling = c(1, 1)) {
+  if (!requireNamespace("Highlander", quietly = TRUE)) {
+    stop("tune_group_finder needs the Highlander package: devtools::install_github('asgr/Highlander')")
+  }
   optimal_function <- function(par, redshift_catalogues) {
     b0 <- par[1] / scaling[1]
     r0 <- par[2] / scaling[2]
@@ -260,4 +261,43 @@ remap_ids <- function(id_array) {
   mapping <- setNames(seq_along(unique_vals), unique_vals)
   mapping["-1"] <- -1
   as.integer(unname(mapping[id_array_chr]))
+}
+
+#' Luminosity-dependent linking-length scale
+#' @description
+#' Per-galaxy factor (L / L_lim(z))^nu for the `ll_scale` argument of `run_fof`, in the spirit of
+#' the luminosity scaling of the GAMA group finder (Robotham+2011). Galaxies much brighter than the
+#' survey limit at their redshift are rarer, so their mean separation, and the size of the halos
+#' they live in, are larger.
+#'
+#' @details
+#' L_lim(z) is the faint envelope of the sample: in redshift bins of width `zbin` the
+#' `faint_quantile` of the absolute magnitudes, made monotonic (never fainter at higher z) and
+#' interpolated linearly. A magnitude-limit function can be passed instead with `mag_lim_fn`.
+#' @param abs_mag Absolute magnitudes of the galaxies.
+#' @param redshift Redshifts of the galaxies.
+#' @param nu Power of the luminosity ratio (0 gives 1 for every galaxy).
+#' @param zbin Width of the redshift bins for the empirical faint limit.
+#' @param faint_quantile Quantile of the absolute magnitude taken as the faint limit in each bin.
+#' @param max_scale The factor is clipped to `[1 / max_scale, max_scale]`.
+#' @param mag_lim_fn Optional function of redshift returning the absolute magnitude limit.
+#' @return A numeric vector of positive factors, one per galaxy.
+#' @export
+luminosity_ll_scale <- function(abs_mag, redshift, nu, zbin = 0.005, faint_quantile = 0.995,
+                                max_scale = 3, mag_lim_fn = NULL) {
+  validate_array(abs_mag)
+  validate_array(redshift)
+  if (length(abs_mag) != length(redshift)) stop("abs_mag and redshift must have the same length.")
+  if (nu == 0) return(rep(1, length(abs_mag)))
+  if (is.null(mag_lim_fn)) {
+    bins <- floor(redshift / zbin)
+    mlim_bin <- tapply(abs_mag, bins, stats::quantile, probs = faint_quantile, names = FALSE)
+    centres <- (as.numeric(names(mlim_bin)) + 0.5) * zbin
+    mlim_bin <- cummin(as.numeric(mlim_bin))
+    mlim <- stats::approx(centres, mlim_bin, xout = redshift, rule = 2)$y
+  } else {
+    mlim <- mag_lim_fn(redshift)
+  }
+  scale <- 10^(-0.4 * nu * (abs_mag - mlim))
+  pmin(pmax(scale, 1 / max_scale), max_scale)
 }

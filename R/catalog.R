@@ -115,19 +115,25 @@ RedshiftCatalog <- R6::R6Class("RedshiftCatalog",
 
 
     #' @description
-    #' Generate FoF links between galaxies based on spatial and redshift linking lengths. There is
-    #' very little reason to have to run this yourself. In most cases it is more appropriate to run
-    #' the `run_fof` method.
+    #' The per-galaxy linking lengths used by the group finder.
     #' @param b0 The plane-of-sky linking length constant.
     #' @param r0 The line-of-sight linking length constant.
-    #' @param max_stellar_mass The maximum stellar mass to cap linking distances (default: 1e15 solar masses).
-    #' @param algorithm The type of algorithm to use to find the groups. Either "fast" or "classic". Both are equivalent.
-    #' @return A data.frame with columns `galaxy_id` and `group_id` indicating linked galaxies.
-    get_raw_groups = function(b0, r0, max_stellar_mass = 1e15, algorithm = 'fast') {
+    #' @param max_stellar_mass The halo mass (solar masses) whose virial radius and velocity
+    #' dispersion cap the linking lengths (default 1e15).
+    #' @param ll_scale Optional per-galaxy multiplicative factor on both linking lengths (e.g. from
+    #' `luminosity_ll_scale`). NULL (default) means 1 for every galaxy.
+    #' @return A list with `comoving_distances` (Mpc), `pos` (angular, radians) and `los` (Mpc).
+    linking_lengths = function(b0, r0, max_stellar_mass = 1e15, ll_scale = NULL) {
       co_dists <- self$cosmology$comoving_distance(self$redshift_array)
       # Calculating the plane-of-sky linking lengths
       linking_lengths <- self$density_function(self$redshift_array)^(-1./3) * (self$completeness)^(-1./3)
       gal_rad <- b0 * linking_lengths
+      if (!is.null(ll_scale)) {
+        validate_array(ll_scale)
+        if (length(ll_scale) != length(gal_rad)) stop("ll_scale must have one value per galaxy.")
+        if (any(ll_scale <= 0)) stop("ll_scale must be positive.")
+        gal_rad <- gal_rad * ll_scale
+      }
       max_on_sky_radius <- self$cosmology$virial_radius(max_stellar_mass, self$redshift_array)
       too_wide <-  gal_rad > max_on_sky_radius
       gal_rad[too_wide] <- max_on_sky_radius[too_wide]
@@ -140,6 +146,25 @@ RedshiftCatalog <- R6::R6Class("RedshiftCatalog",
       max_los_distances <- self$cosmology$velocity_dispersion(max_stellar_mass, self$redshift_array) * (1 + self$redshift_array) / self$cosmology$h0_grow(self$redshift_array)
       too_far <- linking_lengths_los > max_los_distances
       linking_lengths_los[too_far] <- max_los_distances[too_far]
+      list(comoving_distances = co_dists, pos = linking_lengths_pos, los = linking_lengths_los)
+    },
+
+    #' @description
+    #' Generate FoF links between galaxies based on spatial and redshift linking lengths. There is
+    #' very little reason to have to run this yourself. In most cases it is more appropriate to run
+    #' the `run_fof` method.
+    #' @param b0 The plane-of-sky linking length constant.
+    #' @param r0 The line-of-sight linking length constant.
+    #' @param max_stellar_mass The maximum stellar mass to cap linking distances (default: 1e15 solar masses).
+    #' @param algorithm The type of algorithm to use to find the groups. Either "fast" or "classic". Both are equivalent.
+    #' @param ll_scale Optional per-galaxy multiplicative factor on both linking lengths (e.g. from
+    #' `luminosity_ll_scale`). NULL (default) means 1 for every galaxy.
+    #' @return A data.frame with columns `galaxy_id` and `group_id` indicating linked galaxies.
+    get_raw_groups = function(b0, r0, max_stellar_mass = 1e15, algorithm = 'fast', ll_scale = NULL) {
+      ll <- self$linking_lengths(b0, r0, max_stellar_mass, ll_scale)
+      co_dists <- ll$comoving_distances
+      linking_lengths_pos <- ll$pos
+      linking_lengths_los <- ll$los
       if (algorithm == 'fast') {
         groups <- .find_groups(self$ra_array, self$dec_array, co_dists, linking_lengths_pos, linking_lengths_los)
       } else {
@@ -154,7 +179,8 @@ RedshiftCatalog <- R6::R6Class("RedshiftCatalog",
     #' @param b0 The plane-of-sky linking length scale factor.
     #' @param r0 The line-of-sight linking length scale factor.
     #' @param max_stellar_mass The maximum stellar mass to cap linking distances (default: 1e15).
-    run_fof = function(b0, r0, max_stellar_mass = 1e15) {
+    #' @param ll_scale Optional per-galaxy multiplicative factor on the linking lengths (see `get_raw_groups`).
+    run_fof = function(b0, r0, max_stellar_mass = 1e15, ll_scale = NULL) {
       validate(b0, 'b0')
       validate(r0, 'r0')
       validate_scalar(r0)
@@ -164,13 +190,9 @@ RedshiftCatalog <- R6::R6Class("RedshiftCatalog",
         stop("The completeness has not been set. Either run the set_completeness method or calculate_completeness method.")
       }
 
-      group_links <- self$get_raw_groups(b0, r0, max_stellar_mass)
-      all_ids <- seq(length(self$ra_array)) # positions of all galaxies
-      singleton_galaxies <- setdiff(all_ids, group_links$galaxy_id)
-      singleton_marker_id <- rep(-1, length(singleton_galaxies))
-      all_galaxies <- rbind(
-        group_links, data.frame(galaxy_id = singleton_galaxies, group_id = singleton_marker_id))
-      self$group_ids <- as.integer(all_galaxies[order(all_galaxies$galaxy_id), ]$group_id)
+      # links (3D k-d tree) and connected components (union-find) both in Rust
+      ll <- self$linking_lengths(b0, r0, max_stellar_mass, ll_scale)
+      self$group_ids <- fof_group_ids(self$ra_array, self$dec_array, ll$comoving_distances, ll$pos, ll$los)
       self$current_r0 <- r0
       self$current_b0 <- b0
     },

@@ -167,3 +167,33 @@ diff_covol <- function(redshift_array, omega_m, omega_k, omega_l, h0) .Call(wrap
 
 
 # nolint end
+
+#' Overlap between found groups and true halos.
+#' @description
+#' For every found group (measured id != -1) finds the true halo that contributes most members,
+#' and for every true halo finds the found group holding most of its members.
+#' @param measured_ids Found group id per galaxy, -1 for galaxies in no group.
+#' @param true_ids True halo id per galaxy (every galaxy carries its halo's id, no -1).
+#' @return A list with `group_*` and `halo_*` vectors (see the Rust documentation).
+#' @export
+group_halo_overlap <- function(measured_ids, true_ids) .Call(wrap__group_halo_overlap, measured_ids, true_ids)
+
+#' The original link finder of fof 0.1.16, kept for regression checks of `fof_links_fast`.
+#' @param ra_array Array of right ascension values.
+#' @param dec_array Array of declination values.
+#' @param comoving_distances Array of comoving distances in Mpc.
+#' @param linking_lengths_pos Angular linking length of every galaxy.
+#' @param linking_lengths_los Line-of-sight linking length of every galaxy.
+#' @return A list with the 1-based indices i and j of linked galaxies.
+#' @export
+fof_links_legacy <- function(ra_array, dec_array, comoving_distances, linking_lengths_pos, linking_lengths_los) .Call(wrap__fof_links_legacy, ra_array, dec_array, comoving_distances, linking_lengths_pos, linking_lengths_los)
+
+#' Group ids straight from the linking lengths (3D k-d tree links + union-find in Rust).
+#' @param ra_array Array of right ascension values.
+#' @param dec_array Array of declination values.
+#' @param comoving_distances Array of comoving distances in Mpc.
+#' @param linking_lengths_pos Angular linking length of every galaxy.
+#' @param linking_lengths_los Line-of-sight linking length of every galaxy.
+#' @return Integer group id per galaxy, -1 for galaxies in no group.
+#' @export
+fof_group_ids <- function(ra_array, dec_array, comoving_distances, linking_lengths_pos, linking_lengths_los) .Call(wrap__fof_group_ids, ra_array, dec_array, comoving_distances, linking_lengths_pos, linking_lengths_los)

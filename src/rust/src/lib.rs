@@ -3,7 +3,7 @@ use fof::Cosmology;
 use fof::bijectivity::s_score;
 use fof::completeness::{PositionCatalog, calculate_completeness};
 use fof::group_properties::GroupedGalaxyCatalog;
-use fof::link_finder::{ffl1, find_links};
+use fof::link_finder::{ffl1, find_links, find_links_3d};
 use fof::stats::harmonic_mean;
 use randoms::generate_randoms;
 use rayon::prelude::*;
@@ -283,7 +283,8 @@ fn fof_links_fast(
     linking_lengths_pos: Vec<f64>,
     linking_lengths_los: Vec<f64>,
 ) -> List {
-    let links = find_links(
+    // 3D k-d tree search (vendored fof patch); same links as `find_links`, much faster.
+    let links = find_links_3d(
         ra_array,
         dec_array,
         comoving_distances,
@@ -291,6 +292,101 @@ fn fof_links_fast(
         linking_lengths_los,
     );
     let i_vec: Vec<usize> = links.iter().map(|(x, _)| *x + 1).collect(); // + 1 for R idx
+    let j_vec: Vec<usize> = links.iter().map(|(_, y)| *y + 1).collect();
+    list![i = i_vec, j = j_vec]
+}
+
+/// Group ids straight from the linking lengths: 3D k-d tree links, then connected components with
+/// union-find. Groups are numbered 1..K in order of their lowest-index member; galaxies in no
+/// group get -1.
+/// @param ra_array Array of right ascension values.
+/// @param dec_array Array of declination values.
+/// @param comoving_distances Array of comoving distances in Mpc.
+/// @param linking_lengths_pos Angular linking length of every galaxy.
+/// @param linking_lengths_los Line-of-sight linking length of every galaxy.
+/// @return Integer group id per galaxy.
+/// @export
+#[extendr]
+fn fof_group_ids(
+    ra_array: Vec<f64>,
+    dec_array: Vec<f64>,
+    comoving_distances: Vec<f64>,
+    linking_lengths_pos: Vec<f64>,
+    linking_lengths_los: Vec<f64>,
+) -> Vec<i32> {
+    let n = ra_array.len();
+    let links = find_links_3d(
+        ra_array,
+        dec_array,
+        comoving_distances,
+        linking_lengths_pos,
+        linking_lengths_los,
+    );
+    components_from_links(n, &links)
+}
+
+fn components_from_links(n: usize, links: &[(usize, usize)]) -> Vec<i32> {
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    let mut parent: Vec<usize> = (0..n).collect();
+    for &(a, b) in links {
+        let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+        if ra != rb {
+            // keep the lower index as root so numbering follows the lowest member
+            if ra < rb { parent[rb] = ra } else { parent[ra] = rb }
+        }
+    }
+    let mut size = vec![0u32; n];
+    for i in 0..n {
+        let r = find(&mut parent, i);
+        size[r] += 1;
+    }
+    let mut label = vec![-1i32; n];
+    let mut next = 0i32;
+    let mut ids = vec![-1i32; n];
+    for i in 0..n {
+        let r = find(&mut parent, i);
+        if size[r] >= 2 {
+            if label[r] < 0 {
+                next += 1;
+                label[r] = next;
+            }
+            ids[i] = label[r];
+        }
+    }
+    ids
+}
+
+/// The original link finder of fof 0.1.16 (line-of-sight shell + angular tree), kept for
+/// regression checks of `fof_links_fast`.
+/// @param ra_array Array of right ascension values.
+/// @param dec_array Array of declination values.
+/// @param comoving_distances Array of comoving distances in Mpc.
+/// @param linking_lengths_pos Angular linking length of every galaxy.
+/// @param linking_lengths_los Line-of-sight linking length of every galaxy.
+/// @return A list with the 1-based indices i and j of linked galaxies.
+/// @export
+#[extendr]
+fn fof_links_legacy(
+    ra_array: Vec<f64>,
+    dec_array: Vec<f64>,
+    comoving_distances: Vec<f64>,
+    linking_lengths_pos: Vec<f64>,
+    linking_lengths_los: Vec<f64>,
+) -> List {
+    let links = find_links(
+        ra_array,
+        dec_array,
+        comoving_distances,
+        linking_lengths_pos,
+        linking_lengths_los,
+    );
+    let i_vec: Vec<usize> = links.iter().map(|(x, _)| *x + 1).collect();
     let j_vec: Vec<usize> = links.iter().map(|(_, y)| *y + 1).collect();
     list![i = i_vec, j = j_vec]
 }
@@ -464,6 +560,78 @@ fn calc_completeness_rust(
     calculate_completeness(observed_catalog, target_catalog, angular_radius)
 }
 
+/// Overlap between found groups and true halos.
+/// @description
+/// For every found group (measured id != -1) finds the true halo that contributes most members,
+/// and for every true halo finds the found group holding most of its members. Used for both the
+/// member-level and population-level purity/completeness of a group catalogue against a mock.
+/// @param measured_ids Found group id per galaxy, -1 for galaxies in no group.
+/// @param true_ids True halo id per galaxy. Every galaxy must carry its own halo's id (no -1),
+/// so that halos with members left as singletons are still counted.
+/// @return A list with two tables. `group_*`: id, number of members, best halo, members from it.
+/// `halo_*`: id, number of members in the catalogue, best group (-1 if all members are
+/// singletons), members in it. Ties go to the lower id.
+/// @export
+#[extendr]
+fn group_halo_overlap(measured_ids: &[i32], true_ids: &[i32]) -> List {
+    use std::collections::HashMap;
+    assert_eq!(measured_ids.len(), true_ids.len(), "id arrays must have the same length");
+
+    let mut pair: HashMap<(i32, i32), i32> = HashMap::new();
+    let mut gsize: HashMap<i32, i32> = HashMap::new();
+    let mut hsize: HashMap<i32, i32> = HashMap::new();
+    for (&g, &h) in measured_ids.iter().zip(true_ids.iter()) {
+        *hsize.entry(h).or_insert(0) += 1;
+        if g != -1 {
+            *gsize.entry(g).or_insert(0) += 1;
+            *pair.entry((g, h)).or_insert(0) += 1;
+        }
+    }
+
+    let better = |c: i32, id: i32, best: &(i32, i32)| c > best.1 || (c == best.1 && id < best.0);
+    let mut best_for_group: HashMap<i32, (i32, i32)> = HashMap::new();
+    let mut best_for_halo: HashMap<i32, (i32, i32)> = HashMap::new();
+    for (&(g, h), &c) in pair.iter() {
+        let bg = best_for_group.entry(g).or_insert((h, 0));
+        if better(c, h, bg) {
+            *bg = (h, c);
+        }
+        let bh = best_for_halo.entry(h).or_insert((g, 0));
+        if better(c, g, bh) {
+            *bh = (g, c);
+        }
+    }
+
+    let mut gids: Vec<i32> = gsize.keys().copied().collect();
+    gids.sort_unstable();
+    let mut hids: Vec<i32> = hsize.keys().copied().collect();
+    hids.sort_unstable();
+
+    let g_n: Vec<i32> = gids.iter().map(|g| gsize[g]).collect();
+    let g_best: Vec<i32> = gids.iter().map(|g| best_for_group[g].0).collect();
+    let g_nbest: Vec<i32> = gids.iter().map(|g| best_for_group[g].1).collect();
+    let h_n: Vec<i32> = hids.iter().map(|h| hsize[h]).collect();
+    let h_best: Vec<i32> = hids
+        .iter()
+        .map(|h| best_for_halo.get(h).map_or(-1, |b| b.0))
+        .collect();
+    let h_nbest: Vec<i32> = hids
+        .iter()
+        .map(|h| best_for_halo.get(h).map_or(0, |b| b.1))
+        .collect();
+
+    list![
+        group_id = gids,
+        group_n = g_n,
+        group_best_halo = g_best,
+        group_n_best = g_nbest,
+        halo_id = hids,
+        halo_n = h_n,
+        halo_best_group = h_best,
+        halo_n_best = h_nbest
+    ]
+}
+
 // Macro to generate exports.
 // This ensures exported functions are registered with R.
 // See corresponding C code in `entrypoint.c`.
@@ -477,6 +645,8 @@ extendr_module! {
     fn calculate_max_sigmas;
     fn fof_links_aaron;
     fn fof_links_fast;
+    fn fof_links_legacy;
+    fn fof_group_ids;
     fn create_group_catalog;
     fn calculate_s_score;
     fn calculate_harmonic_mean;
@@ -484,6 +654,7 @@ extendr_module! {
     fn calc_completeness_rust;
     fn gen_randoms;
     fn diff_covol;
+    fn group_halo_overlap;
 }
 
 #[cfg(test)]
@@ -491,6 +662,14 @@ mod tests {
     use std::iter::zip;
 
     use super::*;
+
+    #[test]
+    fn test_components_from_links() {
+        // 0-1-2 chain, 4-6 pair, 3 and 5 alone
+        let ids = components_from_links(7, &[(1, 2), (0, 1), (4, 6)]);
+        assert_eq!(ids, vec![1, 1, 1, -1, 2, -1, 2]);
+        assert_eq!(components_from_links(3, &[]), vec![-1, -1, -1]);
+    }
 
     #[test]
     fn test_cosdists_basic_lcdm() {
