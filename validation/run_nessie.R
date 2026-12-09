@@ -23,6 +23,9 @@
 #          calculate_completeness). The expectation of the density term is scaled by c too.
 #   llunobs=f (sample=nnz): linking lengths of the unobserved targets (borrowed redshift) are
 #          multiplied by f, so they link only to close neighbours (default 1)
+#   zfill=COL (sample=nnz/hybrid): the redshift given to unobserved targets, Z_NN (default) or
+#          Z_PZNN (photo-z-guided borrowing); llnomatch=f scales the linking lengths of those that
+#          found no photo-z-consistent neighbour (PZ_MATCH = 0, redshift = photo-z)
 #   weights=1 (sample=obs): group luminosity and richness are sums with w = 1/P_SEL, used in the
 #          calibrated mass and in the richness selection (n_sel = round(sum w)).
 #
@@ -53,7 +56,8 @@ suppressPackageStartupMessages({
 
 opt <- list(nu = "0", nz = "", zeval = "0.2", tables = "0", llclip = "3", masscoef = "",
             refine = "", refine_minlogm = "13", refine_iter = "1",
-            dens = "", eta = "0", sample = "parent", comp = "none", weights = "0", attach = "0", llunobs = "1")
+            dens = "", eta = "0", sample = "parent", comp = "none", weights = "0", attach = "0", llunobs = "1",
+            zfill = "Z_NN", llnomatch = "1")
 for (a in commandArgs(trailingOnly = TRUE)) {
   kv <- strsplit(a, "=", fixed = TRUE)[[1]]
   opt[[kv[1]]] <- kv[2]
@@ -82,7 +86,7 @@ if (opt$sample != "parent") {
   if (opt$sample == "obs") {
     gal <- gal[OBS == 1]
   } else {
-    gal[OBS == 0, Z := as.numeric(Z_NN)]
+    gal[OBS == 0, Z := as.numeric(get(opt$zfill))]
   }
   message(sprintf("sample=%s: %d galaxies, observed fraction %.3f", opt$sample, nrow(gal),
                   mean(gal$OBS)))
@@ -284,8 +288,9 @@ for (clip in clips) for (nu in nus) for (eta in etas) {
     fd <- pmin(pmax(dens_ratio^(-eta), 0.3), 1.5)
     ll_scale <- if (is.null(ll_scale)) fd else ll_scale * fd
   }
-  if (opt$llunobs != "1" && opt$sample == "nnz") {
+  if ((opt$llunobs != "1" || opt$llnomatch != "1") && opt$sample == "nnz") {
     fu <- ifelse(gal$OBS == 1, 1, as.numeric(opt$llunobs))
+    if (opt$llnomatch != "1") fu[gal$OBS == 0 & gal$PZ_MATCH == 0] <- as.numeric(opt$llnomatch)
     ll_scale <- if (is.null(ll_scale)) fu else ll_scale * fu
   }
   for (b0 in b0s) for (r0 in r0s) {

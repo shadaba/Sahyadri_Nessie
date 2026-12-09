@@ -543,14 +543,57 @@ nnz, llunobs=0.5             & & \textbf{0.759 / 0.741} & \\
   \item At $K=1$ (half the satellites lost), the best set-up (\code{nnz}, llunobs=0.5) gives 0.76 / 0.74.
 \end{itemize}
 
+\paragraph{Photometric redshifts for the unobserved targets.} A photo-z (e.g.\ Legacy Surveys
+for the DESI BGS) cannot place a galaxy inside a group: $\sigma_z=0.013(1+z)$ is about 4000\,km/s,
+ten times a group's velocity dispersion. It can, however, veto the wrong borrowings.
+\code{make\_collisions.py} gives every target $z_\mathrm{phot}=z+\sigma(1+z)\,\mathcal N(0,1)$, with a
+fraction $f_\mathrm{cat}$ of catastrophic failures drawn uniformly in $[0,0.5]$; the photo-z uses its
+own random stream, so the observed set is unchanged.
+\begin{itemize}
+  \item \textbf{Photo-z-guided borrowing} (\code{Z\_PZNN}, \code{zfill=Z\_PZNN}): take the nearest
+        observed target within $3'$ (32 nearest) whose redshift agrees with $z_\mathrm{phot}$ to
+        $2\sigma(1+z_\mathrm{phot})$. If there is none, keep the photo-z. \code{llnomatch=f}
+        scales those galaxies' linking lengths.
+  \item The ML step gets one more feature: the fraction of members that kept their photo-z.
+  \item Fiducial: $\sigma=0.013$, $f_\mathrm{cat}=0.02$. Pessimistic: $\sigma=0.025$,
+        $f_\mathrm{cat}=0.05$. These are assumptions, to be replaced by the error distribution of
+        the real photo-z catalogue for the BGS.
+\end{itemize}
+Borrowed redshifts within 500\,km/s of the truth: 25\%$\to$35\% ($K=2$), 18\%$\to$28\% ($K=1$),
+and 25\%$\to$29\% with the pessimistic photo-z.
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+\code{nnz}, llunobs=0.5, retrained E3 + ML, cut 0.4 & $K=2$ & $K=1$ & $K=2$, pessimistic photo-z \\
+\midrule
+nearest-neighbour redshift                 & 0.861 / 0.857 & 0.759 / 0.741 & \\
+photo-z-guided                             & \textbf{0.899 / 0.857} & \textbf{0.864 / 0.772} & 0.885 / 0.849 \\
+photo-z-guided, llnomatch=0.3              & 0.900 / 0.859 & 0.865 / 0.774 & 0.885 / 0.851 \\
+\midrule
+\multicolumn{4}{l}{$N\ge5$, $M\ge10^{13.5}$: photo-z-guided 0.917 / 0.870 ($K=2$), 0.895 / 0.810 ($K=1$)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item \textbf{Photo-z is useful.} At the same completeness it raises purity by 0.04 at $K=2$, and
+        by 0.10 (with +0.03 completeness) at $K=1$. At 91\% redshift completeness the population
+        purity is back to 0.90; completeness stays at 0.86.
+  \item Even the pessimistic photo-z keeps most of the gain (+0.025 purity).
+  \item What photo-z cannot fix is completeness: halos whose cores lost their redshifts still
+        fragment or fall below the mass threshold. The remaining gap (0.86 against 0.91 without
+        collisions) is set by the fibre assignment itself.
+\end{itemize}
+
 \paragraph{Recommended set-up for a survey with known selection probabilities.}
 \begin{enumerate}
   \item Keep every target. Give an unobserved one the redshift of its nearest observed neighbour
-        and run the same FoF (setting D).
+        that is consistent with its photo-z (else the photo-z) and run the same FoF (setting D,
+        llunobs=0.5).
   \item Apply the survey's selection to the training mocks (one realisation each, with
         \code{P\_SEL}). Calibrate the group mass and train the ML step there, with
         incompleteness features: $\bar p$, $\sum1/p$, weighted luminosity, the fraction of
-        borrowed redshifts.
+        borrowed redshifts and of photo-z-only members. The mocks need a realistic photo-z error
+        model too.
   \item Use the selection probabilities as features and for the mock calibration, not as
         $1/p$ weights in the mass proxy.
 \end{enumerate}
@@ -558,7 +601,7 @@ nnz, llunobs=0.5             & & \textbf{0.759 / 0.741} & \\
 \subsection{Open issues}
 \begin{itemize}
   \item Fibre collisions (\S\ref{sec:collisions}): at 91\% redshift completeness the population
-        scores drop from about 0.92 to 0.86. The independent-Bernoulli model ignores the pair
+        scores drop from about 0.92 to 0.86, or to 0.90 / 0.86 with photo-z-guided borrowing. The independent-Bernoulli model ignores the pair
         anti-correlation of real fibre assignment; the real assignment will tell how pessimistic
         or optimistic this is.
   \item The mass scale depends on the galaxy--halo connection: about 0.07--0.1\,dex between

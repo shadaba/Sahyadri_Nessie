@@ -22,7 +22,8 @@ Fibre collisions (region from make_collisions.py, run with sample=obs/nnz/hybrid
 are taken from the rows of the run (row_idx, redshift z_used), the target halos keep their parent
 richness (n_par), and three more features describe the incompleteness of each group: the mean
 selection probability of its members (pbar), the weighted richness sum 1/P_SEL (n_w) and the
-weighted luminosity (logLw), and the fraction of members without their own redshift (f_unobs). The feature list is stored with the model.
+weighted luminosity (logLw), and the fraction of members without their own redshift (f_unobs), and with photo-z regions the
+fraction that kept their photo-z (f_pzonly). The feature list is stored with the model.
 Apply prints the population metrics as in run_nessie.R (richness tolerance: a group with >= 3
 members recovers a halo with >= 5): for the E3 mass, the ML mass, and the ML mass plus the junk cut
 (only groups with ML mass >= 10^logM are dropped). With out_suffix it writes
@@ -78,7 +79,8 @@ def load(region, prefix):
     Hh["n_par"] = Hh.n_par.fillna(0)
     cols = pq.read_schema(region).names
     gal = pq.read_table(region, columns=["RA", "DEC", "Z", "R_MAG_ABS"] +
-                        (["P_SEL", "OBS"] if "P_SEL" in cols else [])).to_pandas()
+                        (["P_SEL", "OBS"] if "P_SEL" in cols else []) +
+                        (["PZ_MATCH"] if "PZ_MATCH" in cols else [])).to_pandas()
     grp = pq.read_table(glob.glob(prefix + "_groups_*.parquet")[0]).to_pandas()
     if "row_idx" in grp:                       # rows and redshifts used by the run
         gal = gal.iloc[grp.row_idx.values].reset_index(drop=True)
@@ -99,6 +101,8 @@ def load(region, prefix):
         G["pbar"] = m.P_SEL.groupby(m.group_id).mean().reindex(G.index)
         G["n_w"] = w.groupby(m.group_id).sum().reindex(G.index)
         G["f_unobs"] = (1 - m.OBS).groupby(m.group_id).mean().reindex(G.index)
+        if "PZ_MATCH" in m:   # members that kept their photo-z (no consistent neighbour)
+            G["f_pzonly"] = ((1 - m.OBS) * (1 - m.PZ_MATCH)).groupby(m.group_id).mean().reindex(G.index)
         G["logLw"] = np.log10((w * 10 ** m.L).groupby(m.group_id).sum()).reindex(G.index)
     G["n_bright"] = (m.R_MAG_ABS < -20.5).groupby(m.group_id).sum().reindex(G.index)
     G = G.reset_index()
@@ -135,7 +139,7 @@ if sys.argv[1] == "train":
     region, prefix, model = sys.argv[2:5]
     target = sys.argv[5] if len(sys.argv) > 5 else "dominant"
     G, _ = load(region, prefix)
-    feat = FEAT + (FEAT_P if "pbar" in G else [])
+    feat = FEAT + (FEAT_P if "pbar" in G else []) + (["f_pzonly"] if "f_pzonly" in G else [])
     tr = G[(G.n >= 2) & (G.z_grp < ZMAX) & (G.uniq if target == "uniq" else True)]
     reg = gbr().fit(tr[feat], tr.ltrue)
     # out-of-fold masses for every group, to train the classifier on realistic mass errors
