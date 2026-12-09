@@ -394,12 +394,64 @@ completeness stays near 0.78.
         groups with $p_\mathrm{good}\ge0.4$.
 \end{enumerate}
 
+\subsection{Transfer test on the AbacusSummit small-box mocks}\label{sec:abacus}
+The adopted pipeline was tuned and trained on Sahyadri only. It was then run unchanged on three
+AbacusSummit small-box cut-skies (c000, phases 3000--3002, HOD tag \code{fit8phfsat3\_unres};
+\code{small\_abacus\_notes.md} in the mocks repository), in the same region.
+These mocks differ from Sahyadri in the simulation, the halo finder (NFW-fitted, Mvir), the HOD fit
+and the satellite profile.
+
+\paragraph{Mass definition.} The Abacus galaxy files store the host's $M_\mathrm{vir}$
+($\Delta=77.1\times$ mean density). \code{extract\_region.py --halo-cutsky} looks up every host in
+the matching halo cut-sky by (\code{HALO\_ID}, \code{REPLICA}), 99\% found. It converts each host
+to $M_{200b}$ with its own NFW concentration $c=R_\mathrm{vir}/r_s$; the median
+$M_{200b}/M_\mathrm{vir}$ is 0.84. Truth is therefore $M_{200b}$, as for Sahyadri. Region
+statistics are close to Sahyadri r3: 657k against 664k galaxies at $z<0.2$, satellite fraction
+0.161 against 0.163, and 4325 against 4232 target halos.
+
+\begin{table}[h]
+\centering
+\caption{AbacusSummit, purity / completeness for $N\ge5$, $M\ge10^{13}\,\Msun$ (richness tolerance
+on). ``Transfer'': every parameter, the E3 coefficients and the ML models from Sahyadri r3.
+``Retrained'': ML models trained on ab3000, applied to ab3001 and ab3002. Data:
+\code{abacus\_summary.csv}.}
+\label{tab:abacus}
+\begin{tabular}{lccc}
+\toprule
+ & ab3000 & ab3001 & ab3002 \\
+\midrule
+default Nessie (C), Nessie mass & \multicolumn{3}{c}{0.786 / 0.638 (mean)} \\
+setting D, E3 mass              & 0.844 / 0.909 & 0.855 / 0.917 & 0.843 / 0.903 \\
+transfer: D + ML mass + cut 0.4 & 0.890 / 0.891 & 0.898 / 0.901 & 0.888 / 0.891 \\
+retrained: D + ML mass + cut 0.4 & --- & 0.906 / 0.902 & 0.896 / 0.893 \\
+transfer, $10^{13.5}$           & 0.914 / 0.924 & 0.927 / 0.922 & 0.914 / 0.912 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{The grouping transfers.} Completeness with setting D is 0.90--0.92 on Abacus, as on
+        Sahyadri. The bijective completeness above $10^{13.5}$ is 0.90, and $S_\mathrm{tot}(N\ge5)$
+        is 0.40.
+  \item \textbf{The mass calibration does not fully transfer.} With the Sahyadri E3 mass, purity is
+        0.84--0.86 against 0.89--0.91 on Sahyadri. Abacus has 25\% more selected groups, and the
+        extra ones are true $10^{13}$--$10^{13.5}$ halos and blends near the threshold: the
+        luminosity-based mass is about 0.07--0.1\,dex too high for this galaxy model. The ML mass
+        has a bias of $+0.02$\,dex on Abacus against $-0.05$ on held-out Sahyadri mocks.
+  \item With the Sahyadri-trained ML mass and junk cut, Abacus reaches 0.89--0.90 / 0.89--0.90.
+        Retraining on one Abacus phase adds about 0.01 in purity. The rest of the gap to Sahyadri
+        is the larger number of near-threshold blends.
+\end{itemize}
+For data this means: the FoF and refinement settings are robust, but the absolute mass scale of
+any luminosity-based estimator depends on the galaxy--halo connection. It has to be calibrated on
+mocks that match the data's clustering and luminosity function, or marginalised over a set of HOD
+models.
+
 \subsection{Open issues}
 \begin{itemize}
-  \item The ML mass and the classifier learn the mock's galaxy--halo connection: the HOD, the
-        luminosity function and the satellite placement. The small drop with particle satellites
-        shows some sensitivity to this. They must be checked on the AbacusSummit mocks, and
-        re-trained or made robust before use on data.
+  \item The mass scale depends on the galaxy--halo connection: about 0.07--0.1\,dex between
+        Sahyadri and AbacusSummit (\S\ref{sec:abacus}). Training on a mix of HOD models, or
+        fitting a mass-scale nuisance parameter, would make the selection more robust.
   \item Completeness for 3--4 member halos ($N\ge3$ sample) is about 0.78; the richness
         tolerance cannot apply there.
   \item $S_\mathrm{tot}$ (0.44 at $N\ge5$) stays well below the population scores, as expected
@@ -457,7 +509,8 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
 \begin{enumerate}
   \item Done: richness tolerance agreed; density term, ML mass and junk classifier reach about
         90/90 on held-out mocks (\S\ref{sec:ninety}).
-  \item Test transfer to the AbacusSummit mocks (a different galaxy model) and a larger area.
+  \item Done: transfer to AbacusSummit (\S\ref{sec:abacus}), giving 0.89--0.90 on both scores.
+  \item Train the ML step on Sahyadri and Abacus together; larger area; more Abacus phases.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass
         (\S\ref{sec:mass}).
   \item Remove the residual mass bias; test a radius term and a binned correction.

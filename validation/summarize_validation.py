@@ -17,9 +17,10 @@ KEYS = ["puruniq_N5_M13.0", "compsel_N5_M13.0", "fomsel_N5_M13.0", "fomsel_N3_M1
 rows = []
 for arg in sys.argv[2:]:
     label, d = arg.split("=", 1)
-    for f in sorted(glob.glob(os.path.join(d, "r*_metrics.csv"))):
+    for f in sorted(glob.glob(os.path.join(d, "*_metrics.csv"))):
         name = os.path.basename(f).replace("_metrics.csv", "")
-        real, sat = name.split("_", 1)
+        # Sahyadri: r3_satnfw -> (r3, satnfw); AbacusSummit: ab3000 -> (ab3000, abacus)
+        real, sat = name.split("_", 1) if "_" in name else (name, "abacus")
         m = pd.read_csv(f).iloc[-1]
         rows.append({"config": label, "real": real, "sat": sat,
                      "b0": m.b0, "r0": m.r0, "nu": m.nu, **{k: m[k] for k in KEYS}})
