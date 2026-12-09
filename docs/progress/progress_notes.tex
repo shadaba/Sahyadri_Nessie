@@ -81,10 +81,30 @@ most members, and for every halo the group holding most of its members.
         ($\ge50\%$ of the members) has $M_{200b}\ge M_\mathrm{cut}/10^{0.5}$ and has this group
         as its main group, so fragments of a split halo count as impure.
         \emph{Completeness} (\code{compsel}): fraction of the halo sample whose main group has the
-        halo as its majority halo and itself passes the group selection with
-        $M_\mathrm{est}\ge M_\mathrm{cut}/10^{0.5}$.
-        \code{fomsel} is their harmonic mean.
+        halo as its majority halo and itself passes the group selection with two tolerances, on
+        mass ($M_\mathrm{sel}\ge M_\mathrm{cut}/10^{0.5}$) and on richness (see the box below).
+        \code{fomsel} is their harmonic mean. $M_\mathrm{sel}$ is the group mass used for the
+        selection: Nessie's estimate at first, later the calibrated or ML mass (\S\ref{sec:mass}).
 \end{itemize}
+
+\begin{center}
+\fbox{\begin{minipage}{0.92\textwidth}
+\textbf{Richness tolerance in completeness (adopted 9 December 2026).}
+A true halo with $N_\mathrm{halo}\ge N$ observed members counts as recovered if its main group
+(i) has this halo as its majority halo ($\ge50\%$ of the group's members),
+(ii) has $M_\mathrm{sel}\ge M_\mathrm{cut}/10^{0.5}$, and
+(iii) has \emph{at least $\min(N,3)$ members}.
+For the headline sample $N=5$, a group of \textbf{3 or more members recovers a halo of 5 or more
+members}. Before this change (iii) read ``at least $N$ members''. That rule failed 36\% of halos
+with exactly 5 observed members whenever one or two of them were not linked
+(\S\ref{sec:fail}). This tolerance is the richness analogue of the 0.5\,dex mass tolerance.
+Purity is unchanged: groups are still selected with $\ge N$ members.
+In the code: \code{compsel\_*} and \code{fomsel\_*} (\code{run\_nessie.R}, \code{mass\_calib.py},
+\code{group\_classifier.py}, \code{diag\_failures.py}, \code{ml\_postprocess.py}) use the
+tolerance. \code{compstrict\_*} and \code{fomstrict\_*} keep the old rule. All results before
+\S\ref{sec:fail} use the old rule.
+\end{minipage}}
+\end{center}
 An earlier, looser definition (a halo counted as recovered if any core of it was found) was
 optimised by ever-smaller linking lengths, which produce pure but undersized groups; requiring the
 same selection on both sides removes that degeneracy. With it, the population score and the
@@ -307,16 +327,83 @@ losses come from the grouping, not from the mass.
 \end{itemize}
 Together these give purity/completeness 0.895/0.885 (r4) and 0.871/0.895 (r5).
 
+\subsection{Towards 90\% purity and completeness}\label{sec:ninety}
+From here on the richness tolerance (box in \S\ref{sec:metrics}) is in force. Three steps follow
+the levers identified in \S\ref{sec:fail}.
+
+\paragraph{1. Local-density term in the linking lengths.} Blends and absorbed halos sit in dense
+regions, so the linking lengths now also shrink with local density. Each galaxy counts its
+neighbours in a redshift-space cylinder (new Rust function \code{cylinder\_counts}, radius $R$,
+half-length $L$, comoving Mpc). With $E=\bar n(z)\,\pi R^2\,2L$ the expected count, the linking
+lengths are multiplied by $[(\mathrm{count}+1)/(E+1)]^{-\eta}$, clipped to $[0.3,1.5]$
+(\code{run\_nessie.R dens=R,L eta=}). This works like the luminosity term.
+A scan on r3 (calibrated mass, refinement on) covered two cylinder sizes, $\eta\le0.5$, $\nu$,
+$b_0$ and $r_0$. It finds a broad plateau at \code{fomsel}$\,\approx0.907$, against 0.886 without
+the density term. We adopt
+\textbf{setting D}: $R=4$, $L=15$\,Mpc, $\eta=0.2$, $\nu=0.3$, $b_0=0.04$, $r_0=35$. It needs a
+somewhat longer line-of-sight length than before, because dense regions are now protected by the
+density term. On all six mocks with the E3 mass (\code{validation\_summary3.csv}) it gives purity
+$0.900\pm0.007$ and completeness $0.919\pm0.002$ (NFW satellites); with particle satellites,
+$0.881$ and $0.909$. $S_\mathrm{tot}(N\ge5)$ is $0.44$.
+
+\paragraph{2. ML group mass.} \code{validation/ml\_postprocess.py} trains a gradient-boosted
+regression on r3 (NFW). Its features are observables only: multiplicity, redshift, total
+luminosity, the three brightest members, magnitude gap, BCG fraction, number of bright members,
+radii, velocity dispersion, the E3 mass and environment. Its target is $\log M_{200b}$ of each
+group's \emph{dominant} halo, over all groups. Training on blends too teaches it to give them the
+mass of the small halo they contain, so fewer blends cross the threshold. Held-out scatter is
+0.27--0.29\,dex, against 0.32--0.34 for E3. Training on primary matches only gives a lower scatter
+but less purity, so we use the dominant-halo target.
+
+\paragraph{3. Junk-group classifier.} A gradient-boosted classifier, also trained on r3, with the
+out-of-fold ML mass as a feature. Selected groups with score $<0.4$ are dropped. The environment
+feature adds nothing beyond the other features.
+
+\begin{table}[h]
+\centering
+\caption{Purity / completeness for $N\ge5$, $M\ge10^{13}\,\Msun$ (richness tolerance on) with
+setting D. The ML models are trained on r3 NFW and applied unchanged to the other five mocks; r3
+with particle satellites shares its realisation with the training mock. Last column:
+$M\ge10^{13.5}$ with the full pipeline.}
+\label{tab:ninety}
+\begin{tabular}{lcccc}
+\toprule
+mock & D, E3 mass & D, ML mass & D, ML mass + cut 0.4 & same, $10^{13.5}$ \\
+\midrule
+r4 NFW        & 0.907 / 0.919 & 0.921 / 0.918 & \textbf{0.936 / 0.909} & 0.963 / 0.920 \\
+r5 NFW        & 0.893 / 0.922 & 0.907 / 0.922 & \textbf{0.921 / 0.910} & 0.949 / 0.920 \\
+r3 particles  & 0.883 / 0.907 & 0.897 / 0.908 & \textbf{0.932 / 0.900} & 0.957 / 0.902 \\
+r4 particles  & 0.887 / 0.912 & 0.904 / 0.911 & \textbf{0.919 / 0.901} & 0.950 / 0.909 \\
+r5 particles  & 0.874 / 0.910 & 0.880 / 0.909 & \textbf{0.900 / 0.898} & 0.928 / 0.911 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With the full pipeline, every held-out mock reaches $\ge0.90$ purity and $\approx0.90$--0.91
+completeness at $10^{13}$. Above $10^{13.5}$, purity is 0.93--0.96 and completeness 0.90--0.92.
+The cut trades purity for completeness smoothly; 0.3 instead of 0.4 gives about $-0.003$ in
+purity and $+0.004$ in completeness. For groups of $N\ge3$ (no richness tolerance possible),
+completeness stays near 0.78.
+
+\paragraph{Pipeline (adopted).}
+\begin{enumerate}
+  \item FoF with setting D: \code{run\_nessie.R b0=0.04 r0=35 nu=0.3 dens=4,15 eta=0.2}.
+  \item Calibrated mass E3 (\code{masscoef=}), then refinement \code{refine=0.6,2.5}
+        \code{refine\_minlogm=13}.
+  \item \code{ml\_postprocess.py apply}: ML mass \code{M\_ml} and score \code{p\_good}; keep
+        groups with $p_\mathrm{good}\ge0.4$.
+\end{enumerate}
+
 \subsection{Open issues}
 \begin{itemize}
-  \item The calibrated mass is fitted and tested on the same mock family (same HOD and
-        luminosity function). It has to be re-fitted for other mocks or data and checked on the
-        AbacusSummit mocks.
-  \item E3 is biased low by about 0.12\,dex at $10^{13}$--$10^{14}\,\Msun$. A non-parametric
-        (binned) correction or a fit that includes the group radius may remove this.
-  \item $S_\mathrm{tot}$ (0.41 at $N\ge5$) is still well below the population-level scores. It
-        punishes every misplaced member, while the population scores only ask that each halo be
-        found once.
+  \item The ML mass and the classifier learn the mock's galaxy--halo connection: the HOD, the
+        luminosity function and the satellite placement. The small drop with particle satellites
+        shows some sensitivity to this. They must be checked on the AbacusSummit mocks, and
+        re-trained or made robust before use on data.
+  \item Completeness for 3--4 member halos ($N\ge3$ sample) is about 0.78; the richness
+        tolerance cannot apply there.
+  \item $S_\mathrm{tot}$ (0.44 at $N\ge5$) stays well below the population scores, as expected
+        for a member-level score.
 \end{itemize}
 
 \FloatBarrier
@@ -350,25 +437,27 @@ $S_\mathrm{tot}$   & 7.5\,s & 0.55\,s & deterministic (see below) \\
   \item New R/Rust functions: \code{group\_halo\_overlap}, \code{luminosity\_ll\_scale} and the
         \code{ll\_scale} argument of \code{run\_fof}, \code{fof\_group\_ids},
         \code{fof\_links\_legacy} (old finder, for regression checks),
-        \code{absorb\_into\_groups} (halo-based refinement, $k$-d tree, most massive first).
+        \code{absorb\_into\_groups} (halo-based refinement, $k$-d tree, most massive first),
+        \code{cylinder\_counts} (local density for the linking lengths).
 \end{itemize}
-Tests: Rust 50 + 4 pass; R 37 tests, 0 failures (5 errors need the optional \code{celestial}
+Tests: Rust 50 + 5 pass; R 37 tests, 0 failures (5 errors need the optional \code{celestial}
 package or a file on the original author's machine).
 
 \paragraph{Scripts} (\code{validation/}): \code{extract\_region.py}, \code{make\_nz.py},
 \code{run\_nessie.R}, \code{run\_all\_mocks.sh}, \code{summarize\_validation.py},
 \code{plot\_results.py}, \code{diag\_halo\_extent.py}, \code{install\_cluster.sh},
 \code{diag\_clusters.py}, \code{mass\_calib.py}, \code{plot\_mass\_calib.py},
-\code{diag\_failures.py}, \code{group\_classifier.py}.
+\code{diag\_failures.py}, \code{group\_classifier.py}, \code{ml\_postprocess.py}.
+More \code{run\_nessie.R} options: \code{dens=R,L}, \code{eta=}.
 New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine=fR,fv},
 \code{refine\_minlogm=}, \code{refine\_iter=}.
 
 %======================================================================
 \section{Next steps}
 \begin{enumerate}
-  \item Towards 90/90 (\S\ref{sec:fail}): agree the richness tolerance; add the classifier as a
-        pipeline step; shorten linking lengths in dense regions (blends, absorbed halos); use an
-        interloper-robust mass proxy so that blends do not cross the threshold.
+  \item Done: richness tolerance agreed; density term, ML mass and junk classifier reach about
+        90/90 on held-out mocks (\S\ref{sec:ninety}).
+  \item Test transfer to the AbacusSummit mocks (a different galaxy model) and a larger area.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass
         (\S\ref{sec:mass}).
   \item Remove the residual mass bias; test a radius term and a binned correction.

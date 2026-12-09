@@ -469,6 +469,64 @@ fn absorb_core(
     out
 }
 
+/// Number of other galaxies in a redshift-space cylinder around every galaxy.
+/// @description
+/// The cylinder around galaxy i has projected radius `radius_mpc` (comoving Mpc, at the distance of
+/// galaxy i) and half-length `los_mpc` (comoving Mpc) along the line of sight. Used for the local
+/// density term of the linking lengths.
+/// @param ra_array Right ascension of every galaxy (degrees).
+/// @param dec_array Declination of every galaxy (degrees).
+/// @param comoving_distances Comoving distance of every galaxy (Mpc).
+/// @param radius_mpc Projected radius of the cylinder (comoving Mpc).
+/// @param los_mpc Half-length of the cylinder along the line of sight (comoving Mpc).
+/// @return Count of other galaxies inside the cylinder, per galaxy.
+/// @export
+#[extendr]
+fn cylinder_counts(
+    ra_array: Vec<f64>,
+    dec_array: Vec<f64>,
+    comoving_distances: Vec<f64>,
+    radius_mpc: f64,
+    los_mpc: f64,
+) -> Vec<i32> {
+    cylinder_counts_core(&ra_array, &dec_array, &comoving_distances, radius_mpc, los_mpc)
+}
+
+fn cylinder_counts_core(ra: &[f64], dec: &[f64], dist: &[f64], r: f64, l: f64) -> Vec<i32> {
+    use fof::spherical_trig_funcs::convert_equitorial_to_cartesian;
+    use kiddo::{ImmutableKdTree, SquaredEuclidean};
+
+    let n = ra.len();
+    let units: Vec<[f64; 3]> = (0..n)
+        .into_par_iter()
+        .map(|i| convert_equitorial_to_cartesian(&ra[i], &dec[i]))
+        .collect();
+    let points: Vec<[f64; 3]> = (0..n)
+        .map(|i| [units[i][0] * dist[i], units[i][1] * dist[i], units[i][2] * dist[i]])
+        .collect();
+    let tree = ImmutableKdTree::new_from_slice(&points);
+    (0..n)
+        .into_par_iter()
+        .map(|i| {
+            // as in absorb_core: the cylinder lies inside this ball
+            let rmax = r * (1. + l / dist[i].max(1e-9));
+            let ball2 = rmax * rmax + l * l;
+            let mut c = 0;
+            for nb in tree.within_unsorted::<SquaredEuclidean>(&points[i], ball2) {
+                let j = nb.item as usize;
+                if j == i || (dist[j] - dist[i]).abs() > l {
+                    continue;
+                }
+                let chord2: f64 = (0..3).map(|a| (units[j][a] - units[i][a]).powi(2)).sum();
+                if chord2.sqrt() * dist[i] <= r {
+                    c += 1;
+                }
+            }
+            c
+        })
+        .collect()
+}
+
 /// The original link finder of fof 0.1.16 (line-of-sight shell + angular tree), kept for
 /// regression checks of `fof_links_fast`.
 /// @param ra_array Array of right ascension values.
@@ -755,6 +813,7 @@ extendr_module! {
     fn fof_links_legacy;
     fn fof_group_ids;
     fn absorb_into_groups;
+    fn cylinder_counts;
     fn create_group_catalog;
     fn calculate_s_score;
     fn calculate_harmonic_mean;
@@ -792,6 +851,16 @@ mod tests {
         // 2 joins (close, singleton); 3 joins (close, smaller owner); 4 stays (20 Mpc deep);
         // 5 stays (far)
         assert_eq!(out, vec![1, 1, 1, 1, 2, -1]);
+    }
+
+    #[test]
+    fn test_cylinder_counts() {
+        // 0 and 1 close; 2 is 20 Mpc behind 0; 3 is far on the sky
+        let ra = vec![100.0, 100.01, 100.0, 130.0];
+        let dec = vec![0.0; 4];
+        let dist = vec![500.0, 501.0, 520.0, 500.0];
+        assert_eq!(cylinder_counts_core(&ra, &dec, &dist, 1.0, 5.0), vec![1, 1, 0, 0]);
+        assert_eq!(cylinder_counts_core(&ra, &dec, &dist, 1.0, 25.0), vec![2, 2, 2, 0]);
     }
 
     #[test]

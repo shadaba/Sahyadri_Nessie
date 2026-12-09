@@ -3,6 +3,12 @@
 # Rscript run_nessie.R region=REGION.parquet out=OUTPREFIX b0=0.05,0.07 r0=18,30 [nu=0,0.3]
 #         [nz=FULLSKY_NZ.csv] [zeval=0.2] [tables=0|1] [llclip=3]
 #         [masscoef=COEF.json] [refine=fR,fv] [refine_minlogm=13] [refine_iter=1]
+#         [dens=R,L] [eta=0]
+#
+# dens/eta: local-density term of the linking lengths. Every galaxy counts its neighbours in a
+#   redshift-space cylinder of radius R and half-length L (comoving Mpc, cylinder_counts); with
+#   the expectation E = rho(z) pi R^2 2L the linking lengths are multiplied by
+#   ((count + 1) / (E + 1))^(-eta), clipped to [0.3, 1.5]. eta > 0 shortens them in dense regions.
 #
 # masscoef: E3 coefficients from mass_calib.py; the calibrated mass is then used for the group
 #   selection in the population metrics (otherwise Nessie's estimated_mass).
@@ -25,7 +31,8 @@ suppressPackageStartupMessages({
 })
 
 opt <- list(nu = "0", nz = "", zeval = "0.2", tables = "0", llclip = "3", masscoef = "",
-            refine = "", refine_minlogm = "13", refine_iter = "1")
+            refine = "", refine_minlogm = "13", refine_iter = "1",
+            dens = "", eta = "0")
 for (a in commandArgs(trailingOnly = TRUE)) {
   kv <- strsplit(a, "=", fixed = TRUE)[[1]]
   opt[[kv[1]]] <- kv[2]
@@ -127,9 +134,12 @@ refine_groups <- function(group_ids, gt, gm, f_r, f_v, minlogm) {
 #    with masscoef, else Nessie's estimated_mass); uniq also needs the group to be that halo's
 #    best group, so fragments of a split halo count as impure (one group per halo); bij further
 #    needs the group to hold >= 50% of the halo's members.
-#  compsel: rec, and the matched group also passes the group selection (>= N members and Nessie
-#    mass >= Mcut / 10^0.5), i.e. the same cut on both sides of the population cross-match.
+#  compsel: rec, and the matched group also passes the group selection with tolerances: mass
+#    M_sel >= Mcut / 10^0.5 and RICHNESS TOLERANCE: >= min(N, 3) members. A halo with >= 5 members
+#    counts as recovered by a group of >= 3 members (agreed 2026-12-09, the richness analogue of
+#    the 0.5 dex mass tolerance). compstrict keeps the old rule (group >= N members).
 #  fom = harmonic mean(pur, comp); fomuniq = hm(puruniq, comp); fomsel = hm(puruniq, compsel);
+#  fomstrict = hm(puruniq, compstrict);
 #  fombij = hm(purbij, compbij).
 population_metrics <- function(group_ids, gmass) {
   ov <- group_halo_overlap(as.integer(group_ids), true_gid)
@@ -167,9 +177,13 @@ population_metrics <- function(group_ids, gmass) {
       out[[paste0("purbij_", tag)]] <- purb <- mean(gm$bij & gm$M_best >= mcut / 10^0.5)
       out[[paste0("comp_", tag)]] <- comp <- mean(hs$rec)
       out[[paste0("compbij_", tag)]] <- compb <- mean(hs$rec_bij)
-      out[[paste0("compsel_", tag)]] <- comps <- mean(hs$rec & hs$g_n >= nmin &
+      gmin <- min(nmin, 3L)   # richness tolerance: a >= 3-member group recovers a >= 5-member halo
+      out[[paste0("compstrict_", tag)]] <- mean(hs$rec & hs$g_n >= nmin &
+                                                !is.na(hs$g_M_sel) & hs$g_M_sel >= mcut / 10^0.5)
+      out[[paste0("compsel_", tag)]] <- comps <- mean(hs$rec & hs$g_n >= gmin &
                                                      !is.na(hs$g_M_sel) & hs$g_M_sel >= mcut / 10^0.5)
       out[[paste0("fomsel_", tag)]] <- hmean(puru, comps)
+      out[[paste0("fomstrict_", tag)]] <- hmean(puru, out[[paste0("compstrict_", tag)]])
       out[[paste0("fom_", tag)]] <- hmean(pur, comp)
       out[[paste0("fomuniq_", tag)]] <- hmean(puru, comp)
       out[[paste0("fombij_", tag)]] <- hmean(purb, compb)
@@ -181,8 +195,24 @@ population_metrics <- function(group_ids, gmass) {
 }
 
 rows <- list()
-for (clip in clips) for (nu in nus) {
+dens_ratio <- NULL
+if (nzchar(opt$dens)) {
+  dp <- nums(opt$dens)
+  t0 <- Sys.time()
+  cnt <- cylinder_counts(gal$RA, gal$DEC, cosmo$comoving_distance(gal$Z), dp[1], dp[2])
+  dens_ratio <- (cnt + 1) / (rho(gal$Z) * pi * dp[1]^2 * 2 * dp[2] + 1)
+  message(sprintf("cylinder counts (R=%g, L=%g Mpc): %.1fs, median ratio %.2f", dp[1], dp[2],
+                  as.numeric(Sys.time() - t0, units = "secs"), median(dens_ratio)))
+}
+etas <- nums(opt$eta)
+
+for (clip in clips) for (nu in nus) for (eta in etas) {
   ll_scale <- if (nu == 0) NULL else luminosity_ll_scale(abs_mag, gal$Z, nu, max_scale = clip)
+  if (eta != 0) {
+    if (is.null(dens_ratio)) stop("eta needs dens=R,L")
+    fd <- pmin(pmax(dens_ratio^(-eta), 0.3), 1.5)
+    ll_scale <- if (is.null(ll_scale)) fd else ll_scale * fd
+  }
   for (b0 in b0s) for (r0 in r0s) {
     t0 <- Sys.time()
     cat_obj$run_fof(b0 = b0, r0 = r0, ll_scale = ll_scale)
@@ -206,7 +236,8 @@ for (clip in clips) for (nu in nus) {
     }
     pm <- population_metrics(cat_obj$group_ids, gmass)
     t_pm <- as.numeric(Sys.time() - t1, units = "secs") - t_gt
-    row <- c(list(b0 = b0, r0 = r0, nu = nu, llclip = clip,
+    row <- c(list(b0 = b0, r0 = r0, nu = nu, llclip = clip, eta = eta,
+                  dens = if (nzchar(opt$dens)) opt$dens else "none",
                   mass = if (is.null(mass_coef)) "nessie" else "cal",
                   refine = if (nzchar(opt$refine)) paste(opt$refine, opt$refine_minlogm, opt$refine_iter) else "none",
                   t_fof = t_fof, t_grouptable = t_gt, t_metrics = t_pm,
@@ -218,7 +249,7 @@ for (clip in clips) for (nu in nus) {
     rows[[length(rows) + 1]] <- as.data.table(row)
     fwrite(rbindlist(rows), paste0(opt$out, "_metrics.csv"))
     if (opt$tables == "1") {
-      tag <- sprintf("b%.3f_r%.1f_nu%.2f", b0, r0, nu)
+      tag <- paste0(sprintf("b%.3f_r%.1f_nu%.2f", b0, r0, nu), if (eta != 0) sprintf("_eta%.2f", eta) else "")
       write_parquet(pm$groups, sprintf("%s_grouptable_%s.parquet", opt$out, tag))
       write_parquet(pm$halos, sprintf("%s_halotable_%s.parquet", opt$out, tag))
       ll <- cat_obj$linking_lengths(b0, r0, ll_scale = ll_scale)

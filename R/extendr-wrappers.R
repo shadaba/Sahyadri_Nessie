@@ -215,3 +215,13 @@ fof_group_ids <- function(ra_array, dec_array, comoving_distances, linking_lengt
 #' @return New group id per galaxy.
 #' @export
 absorb_into_groups <- function(ra_array, dec_array, comoving_distances, group_ids, ids, centre_idx, mass, radius_mpc, los_mpc) .Call(wrap__absorb_into_groups, ra_array, dec_array, comoving_distances, group_ids, ids, centre_idx, mass, radius_mpc, los_mpc)
+
+#' Number of other galaxies in a redshift-space cylinder around every galaxy.
+#' @param ra_array Right ascension of every galaxy (degrees).
+#' @param dec_array Declination of every galaxy (degrees).
+#' @param comoving_distances Comoving distance of every galaxy (Mpc).
+#' @param radius_mpc Projected radius of the cylinder (comoving Mpc).
+#' @param los_mpc Half-length of the cylinder along the line of sight (comoving Mpc).
+#' @return Count of other galaxies inside the cylinder, per galaxy.
+#' @export
+cylinder_counts <- function(ra_array, dec_array, comoving_distances, radius_mpc, los_mpc) .Call(wrap__cylinder_counts, ra_array, dec_array, comoving_distances, radius_mpc, los_mpc)

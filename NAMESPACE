@@ -2,6 +2,7 @@
 
 export(FlatCosmology)
 export(absorb_into_groups)
+export(cylinder_counts)
 export(RedshiftCatalog)
 export(calc_completeness_rust)
 export(calculate_harmonic_mean)

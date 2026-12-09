@@ -11,11 +11,12 @@ the primary match of a halo (uniq) with M200b >= 10^(logM-0.5). Junk classes:
   fragment  majority halo exists but its main group is another group
   lowmass   primary match of a halo with M200b < 10^(logM-0.5) (mass over-estimate)
 Target halos: M200b >= 10^logM, >= nmin observed members, z < zmax. A halo is "missed" unless its
-main group is majority-owned by it (rec), has >= nmin members and M_sel >= 10^(logM-0.5). Classes:
+main group is majority-owned by it (rec), has >= min(nmin, 3) members (richness tolerance) and
+M_sel >= 10^(logM-0.5). Classes:
   ungrouped  none of its members is in a group
   absorbed   its main group is dominated by another (more massive) halo
   diluted    its main group is its own but < 50% of that group's members come from it
-  small      recovered but the group has < nmin members
+  small      recovered but the group has < min(nmin, 3) members
   lowmass    recovered, big enough, but M_sel too low (mass under-estimate)
 Every object gets: true/estimated mass, z, observed richness, total observed luminosity, central
 luminosity, environment (tracers with M_r - 5log h < -19.5 in a cylinder of 2 Mpc/h radius and
@@ -105,8 +106,8 @@ hp["n_grouped_frac"] = gal.assign(gr=gal.group_id >= 0).groupby("TRUE_GID").gr.m
 # ---- targets and their failure class ----
 h = Hh.merge(hp, left_on="halo_id", right_index=True)
 t = h[(h.M200B >= 10**lm) & (h.n >= nmin) & (h.z_halo < zmax)].copy()
-ok = t.rec & (t.g_n >= nmin) & (t.g_M_sel >= 10 ** (lm - 0.5))
-cls = np.select([ok, t.best_group < 0, t.g_best_halo != t.halo_id, ~t.rec, t.g_n < nmin],
+ok = t.rec & (t.g_n >= min(nmin, 3)) & (t.g_M_sel >= 10 ** (lm - 0.5))   # richness tolerance
+cls = np.select([ok, t.best_group < 0, t.g_best_halo != t.halo_id, ~t.rec, t.g_n < min(nmin, 3)],
                 ["ok", "ungrouped", "absorbed", "diluted", "small"], "lowmass")
 t["cls"] = cls
 # absorbed: mass of the halo that owns its main group
@@ -186,7 +187,7 @@ g2 = G[(G.n >= nmin) & (G.z_grp < zmax)]
 sel = g2[g2.M_best >= 10**lm]
 pur1 = np.mean(sel.uniq)
 h2 = Hh[(Hh.M200B >= 10**lm) & (Hh.n >= nmin) & (Hh.z_halo < zmax)]
-comp1 = np.mean(h2.rec & (h2.g_n >= nmin))
+comp1 = np.mean(h2.rec & (h2.g_n >= min(nmin, 3)))
 # (2) perfect grouping (true halos as groups) with the E3 mass from the observed members
 coef = np.array(json.load(open(coef_file))["coef"]["E3"])
 hh = hp[(hp.n_obs >= nmin) & (hp.z < zmax)].copy()

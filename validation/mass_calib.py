@@ -78,7 +78,8 @@ def population(g, h, logm):
         gs = g[(g.n >= nmin) & (g.z_grp < zmax) & (g.lm >= lc)]
         pur = np.mean(gs.uniq & (np.log10(gs.M_best) >= lc - 0.5)) if len(gs) else 0
         hs = hb[(hb.M200B >= 10 ** lc) & (hb.n >= nmin) & (hb.z_halo < zmax)]
-        comp = np.mean(hs.rec & (hs.g_n >= nmin) & (hs.g_lm >= lc - 0.5))
+        # richness tolerance as in run_nessie.R: a >= min(N, 3)-member group recovers the halo
+        comp = np.mean(hs.rec & (hs.g_n >= min(nmin, 3)) & (hs.g_lm >= lc - 0.5))
         out[f"N{nmin}_M{lc}"] = (pur, comp, 2 * pur * comp / (pur + comp) if pur + comp else 0)
     return out
 

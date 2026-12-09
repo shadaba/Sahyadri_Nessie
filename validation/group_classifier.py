@@ -1,15 +1,14 @@
 """Can a group-level classifier remove junk groups? Train on one mock, test on others.
 
-python group_classifier.py TRAIN_REGION TRAIN_PREFIX TEST_REGION:TEST_PREFIX[,...] [nmin=5] [logM=13] [zmax=0.2] [gmin=nmin]
+python group_classifier.py TRAIN_REGION TRAIN_PREFIX TEST_REGION:TEST_PREFIX[,...] [nmin=5] [logM=13] [zmax=0.2] [gmin=min(nmin,3)]
 
 For selected groups (n >= nmin, z < zmax, M_sel >= 10^logM) the label is "good" (uniq and majority
 halo M200b >= 10^(logM-0.5), as in run_nessie.R). Features use only observables: multiplicity,
 redshift, calibrated mass, total and BCG luminosity, magnitude gap, BCG luminosity fraction, radii
 and velocity dispersion relative to the R200b/sigma implied by M_sel, spatial offset of the BCG.
 Groups whose score falls below a threshold are dropped (only groups with M_sel >= 10^logM can be
-dropped); purity and completeness are then recomputed as in run_nessie.R. gmin < nmin relaxes the
-richness required of the group that recovers a halo (halos still need >= nmin members), the
-richness analogue of the 0.5 dex mass tolerance.
+dropped); purity and completeness are then recomputed as in run_nessie.R, including its richness
+tolerance: the group that recovers a halo (>= nmin members) needs only gmin = min(nmin, 3) members.
 """
 import glob
 import sys
@@ -23,7 +22,7 @@ H, OM = 0.6736, 0.3138
 nmin = int(sys.argv[4]) if len(sys.argv) > 4 else 5
 lm = float(sys.argv[5]) if len(sys.argv) > 5 else 13.0
 zmax = float(sys.argv[6]) if len(sys.argv) > 6 else 0.2
-gmin = int(sys.argv[7]) if len(sys.argv) > 7 else nmin
+gmin = int(sys.argv[7]) if len(sys.argv) > 7 else min(nmin, 3)   # richness tolerance
 FEAT = ["n", "z_grp", "lmsel", "logL", "bcg_absmag", "gap12", "bcg_frac", "r50n", "r100n", "rsign",
         "sign", "has_sig", "n_bright", "conc"]
 
