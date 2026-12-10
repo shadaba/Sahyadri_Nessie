@@ -116,7 +116,7 @@ def prepare(name, c, cfg, seed, dry):
     for std, src in (c.get("columns") or {}).items():          # standard name: file column
         if src in t.column_names and src != std:
             t = t.rename_columns([std if n == src else n for n in t.column_names])
-    keep = [n for n in STD + list(c.get("keep_columns") or []) if n in t.column_names]
+    keep = [n for n in dict.fromkeys(STD + list(c.get("keep_columns") or [])) if n in t.column_names]
     t = t.select(keep)
     for n in ("RA", "DEC", "Z", "R_MAG_ABS"):
         if n not in t.column_names:
