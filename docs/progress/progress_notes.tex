@@ -638,46 +638,70 @@ redshift used and its source (own spec-$z$, borrowed, photo-$z$), the selection 
 the brightness rank. It also flags the brightest and centre members.
 
 \paragraph{Environment.} For every group centre and $R=2,5,10$\,Mpc$/h$ (configurable),
-$\delta_R=N_w(<R)/N_\mathrm{exp}(<R)-1$ in redshift space:
+$\delta_R=N_w/N_\mathrm{exp}-1$:
 \begin{itemize}
-  \item The sphere is centred on the group's (RA, Dec, $z$), in comoving coordinates from the
-        observed redshifts.
+  \item \emph{Aperture.} By default a cylinder of projected radius $R$ and $\pm1000$\,km\,s$^{-1}$
+        ($\approx\pm10$\,Mpc$/h$) along the line of sight of the group's (RA, Dec, $z$). It is
+        long enough to contain the fingers of god. A redshift-space sphere is an option.
   \item $N_w$ counts tracer galaxies with weights.
   \item $N_\mathrm{exp}$ integrates the smoothed mean tracer density $\bar n(\chi)$ over the part
-        of the sphere inside the survey: the angular mask and the redshift limits. A fixed set of
-        256 Monte-Carlo points in the unit ball does the integral. This corrects edges exactly
-        and gives the covered fraction $f_\mathrm{in}$.
-  \item $\delta_\mathrm{ex}$ removes the group's own members.
-  \item $N_\mathrm{exp}$ is reported so that the shot noise can be judged.
+        of the aperture inside the survey: the angular mask and the redshift limits. A fixed set
+        of 256 Monte-Carlo points in the unit aperture does the integral. This corrects edges
+        exactly and gives the covered fraction $f_\mathrm{in}$.
+  \item $\delta_\mathrm{ex}$ removes the group's own members. $N_\mathrm{exp}$ is reported so
+        that the shot noise can be judged.
+  \item The default tracer is the observed galaxies weighted by $1/p$.
 \end{itemize}
-The default tracer is the observed galaxies weighted by $1/p$. A volume-limited tracer
-(magnitude limit and $z_\mathrm{max}$) is an option, and per-galaxy values can be added to the
-member file.
+
+A flux-limited tracer gets brighter, and so more biased, with $z$. Three columns put groups at
+different redshifts on a common footing:
+\begin{itemize}
+  \item $\mathrm{pct}_R$: the percentile of $\delta_{\mathrm{ex},R}$ among the tracer galaxies at
+        the same $z$, each with its own group excluded and weighted $1/p$.
+  \item $\delta_{\mathrm{vl},10}$: from a volume-limited reference alone, the tracers brighter than
+        the faint limit at the top of the redshift range. Here that is
+        $M_r-5\log h<-19.33$, which keeps 57\% of the observed galaxies, not the few per cent
+        one might fear: most galaxies lie near the flux limit at high $z$.
+  \item $\delta_{\mathrm{bc},10}=\delta_{10}\,b(z_\mathrm{ref})/b(z)$. The relative bias is
+        measured at the same random points as
+        $b/b_\mathrm{ref}=[\mathrm{Var}(\delta)-\text{shot}]/[\mathrm{Cov}(\delta,\delta_\mathrm{ref})-\text{cross shot}]$,
+        so cosmic variance cancels; we fit it as non-decreasing in $z$. Our first estimator, the
+        variance of $\delta$ alone, scattered by $\pm20\%$ between redshift shells because of
+        cosmic variance in a 1200\,deg$^2$ field.
+\end{itemize}
 
 On the collided r4 mock ($K=2$) we compared, at the same centres, groups with $\ge5$ members
-against the complete-sample truth (all targets at their true redshift-space $z$):
+against the complete-sample truth (all targets at their true redshift-space $z$). The table gives
+the rms of $\Delta\log(1+\delta_\mathrm{ex})$ in dex:
 
 \begin{center}
-\begin{tabular}{lccc}
+\begin{tabular}{lcccc}
 \toprule
-$R$ (Mpc$/h$) & rms $\Delta\log(1+\delta_\mathrm{ex})$, observed $1/p$ & same, all targets at $z_\mathrm{used}$ & Pearson $r$ (observed)\\
+$R$ (Mpc$/h$) & cylinder, observed $1/p$ & cylinder, all at $z_\mathrm{used}$ & sphere, observed & Pearson $r$ (cylinder)\\
 \midrule
-2  & 0.098 & 0.112 & 0.966\\
-5  & 0.037 & 0.056 & 0.993\\
-10 & 0.016 & 0.042 & 0.998\\
+2  & 0.048 & 0.055 & 0.098 & 0.992\\
+5  & 0.023 & 0.040 & 0.037 & 0.997\\
+10 & 0.014 & 0.037 & 0.016 & 0.998\\
+10, volume-limited & 0.018 & & & 0.997\\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \begin{itemize}
-  \item The median offsets are $<0.005$\,dex.
-  \item At random points in the survey, $\langle1+\delta\rangle=1.00$--$1.02$.
+  \item The cylinder halves the error at 2\,Mpc$/h$. The median offsets are $<0.003$\,dex.
   \item The borrowed redshifts that help the group finding \emph{hurt} the density field. The
         observed, weighted tracer is therefore the default.
-  \item The physical trend is recovered. The median $\delta_{\mathrm{ex},10}$ rises from 0.6 to
-        2.1 between $\log M=12.5$ and 15.
-  \item In haloes above $10^{14.5}$, $\delta_2$ is about 10\% low: their cores lose more targets
-        than $p$ predicts.
+  \item In this mock the bias of the flux-limited tracer at 10\,Mpc$/h$ hardly changes:
+        $b(z)/b(0.1)=0.94$ at $z=0.03$ and 0.99--1.04 for $z=0.05$--0.25, with errors of
+        0.01--0.03.
+  \item At fixed true halo mass, the raw, bias-corrected and volume-limited $\delta_{\mathrm{ex},10}$
+        and $\mathrm{pct}_{10}$ all behave the same across redshift.
+  \item At dense group centres for $z<0.05$, the flux-limited tracer is $\approx15\%$ less biased
+        than the reference: the slope of $\delta_{10}$ against $\delta_{\mathrm{vl},10}$ is 0.85,
+        against 0.95--1.0 at higher $z$. This is a non-linear effect, and the linear correction
+        recovers only part of it. For nearby groups we use $\delta_\mathrm{vl}$ or the percentile.
+  \item The physical trend is recovered. With spheres, the median $\delta_{\mathrm{ex},10}$ rises
+        from 0.6 to 2.1 between $\log M=12.5$ and 15.
 \end{itemize}
 
 \section{Code changes}\label{sec:speed}

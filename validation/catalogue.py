@@ -62,10 +62,19 @@ TRUTH_COLS = {   # mocks only
     "true_primary": ("uniq", "", "MOCK: group is the primary match of that halo and holds >= 50% of its members"),
 }
 ENV_DESC = {
-    "delta": ("", "redshift-space overdensity of the tracer galaxies in a sphere of radius {R} Mpc/h"),
-    "delta_ex": ("", "as delta_{R} without the group's own members (members file: without the galaxy itself)"),
-    "nexp": ("", "expected tracer count in the sphere (edge corrected): shot noise ~ 1/sqrt(nexp)"),
-    "f_in": ("", "fraction of the {R} Mpc/h sphere inside the survey (delta is NaN below environment.fmin)"),
+    "delta": ("", "galaxy overdensity in the {A}"),
+    "delta_ex": ("", "as delta_{R} without the group's own members"),
+    "nexp": ("", "expected tracer count in the {A} (edge corrected): shot noise ~ 1/sqrt(nexp)"),
+    "f_in": ("", "fraction of the {A} inside the survey (delta is NaN below environment.fmin)"),
+    "pct": ("", "percentile (0-100) of delta_ex_{R} among tracer galaxies at the same redshift "
+                "(their own group excluded, weighted 1/P_SEL)"),
+    "delta_bc": ("", "delta_{R} corrected to the tracer bias at z = {zref}: delta_{R} b({zref}) / b(z), "
+                     "b(z) measured from the variance of delta_{R} (metadata environment_info.bias)"),
+    "delta_ex_bc": ("", "delta_ex_{R} with the same bias correction"),
+    "delta_vl": ("", "as delta_{R} from the volume-limited reference tracer only (M_r - 5 log h < "
+                     "environment_info.bias_ref.absmag_max, complete at all z): redshift-independent bias"),
+    "delta_ex_vl": ("", "delta_vl_{R} without the group's own members"),
+    "nexp_vl": ("", "expected volume-limited tracer count in the {A}"),
 }
 MEMBER_COLS = {
     "row_idx": ("", "row in the region file (= row of the input catalogue after the cuts)"),
@@ -94,9 +103,15 @@ def write(df, path, meta, units, desc):
     if path.endswith((".fits", ".fit")):
         from astropy.table import Table
         t = Table.from_pandas(df)
+        import astropy.units as u
         for c in t.colnames:
-            t[c].unit = units.get(c) or None
-            t[c].description = desc.get(c, "")
+            un, d = units.get(c) or None, desc.get(c, "")
+            if un:
+                try:                     # FITS units where they exist, else in the description
+                    t[c].unit = u.Unit(un.replace("Msun", "solMass"), format="fits")
+                except ValueError:
+                    d = f"[{un}] {d}"
+            t[c].description = d
         t.meta["NESSIEFV"] = FORMAT_VERSION
         t.meta["COMMENTS"] = [json.dumps(meta)[i:i + 70] for i in range(0, len(json.dumps(meta)), 70)]
         t.write(path, overwrite=True)
@@ -107,33 +122,19 @@ def write(df, path, meta, units, desc):
         pq.write_table(tab.replace_schema_metadata(md), path)
 
 
-def environment_block(cfg, gal, region_meta, label_gal, centres, label_c, z_c):
-    """delta columns for centres (DataFrame-able dict); gal: region rows with z_used and group_id"""
+def environment_block(cfg, gal, label, centres):
+    """environment columns, units, descriptions and run info for centres (ra, dec, z, own label)"""
     e = cfg["environment"]
-    radii = [float(r) for r in (e.get("radii") or [])]
-    if not radii:
-        return {}, {}
-    ra, dec, z, w, _ = envm.tracers(gal, e["tracer"], absmag_max=e.get("absmag_max"))
-    if e.get("box"):
-        fp = envm.Footprint(box=e["box"])
-    elif e.get("randoms"):
-        r = pd.read_parquet(e["randoms"], columns=["RA", "DEC"]) if e["randoms"].endswith(".parquet") \
-            else pd.read_csv(e["randoms"], usecols=["RA", "DEC"])
-        fp = envm.Footprint(r.RA.values, r.DEC.values, e["cell_deg"])
-    else:
-        fp = envm.Footprint(gal.RA.values, gal.DEC.values, e["cell_deg"])
-    print(f"environment: tracer {e['tracer']} ({int((w > 0).sum())} galaxies), footprint "
-          f"{fp.area_deg2():.1f} deg2 (region file {region_meta.get('area_deg2', float('nan')):.1f}), radii {radii}")
-    D = envm.Density(ra, dec, z, w, fp, cfg["cosmology"]["omega_m"], e.get("zmin"), e.get("zmax"),
-                     e["smooth_mpc"], e["nmc"], e["fmin"])
-    own = label_gal[D.keep] if label_gal is not None else None
-    out = D.delta(centres[0], centres[1], z_c, radii, own, label_c)
+    out, info = envm.measure(gal, label, centres, e, cfg["cosmology"]["omega_m"])
+    shape = e.get("shape", "cylinder")
     units, desc = {}, {}
     for k in out:
         kind, R = k.rsplit("_", 1)
+        A = (f"cylinder of projected radius {R} Mpc/h and +-{e.get('los_kms', 1000):g} km/s along the line of sight"
+             if shape == "cylinder" else f"redshift-space sphere of radius {R} Mpc/h")
         units[k], d = ENV_DESC[kind]
-        desc[k] = d.format(R=R) + f" (tracer: {e['tracer']})"
-    return out, (units, desc)
+        desc[k] = d.format(R=R, A=A, zref=e.get("bias_zref", 0.1)) + f" (tracer: {e['tracer']})"
+    return out, units, desc, info
 
 
 def finalize(cfg, region, prefix, ml_groups=None):
@@ -213,17 +214,17 @@ def finalize(cfg, region, prefix, ml_groups=None):
 
     # environment: around group centres (own members excluded in delta_ex) and optionally galaxies
     e = cfg["environment"]
-    lab = np.full(len(gal), -1, np.int64)
-    lab[M.row_idx.values] = M.group_id.values
+    # labels: group id, or a unique negative label for targets in no group
+    lab = -(np.arange(len(gal), dtype=np.int64) + 2)
+    lab[M.row_idx.values[ing]] = M.group_id.values[ing]
     gal_e = gal.copy()
     gal_e["z_used"] = np.nan
     gal_e.loc[M.row_idx.values, "z_used"] = M.z_used.values
-    env, ud = environment_block(cfg, gal_e, rmeta, lab, (F.ra.values, F.dec.values),
-                                F.group_id.values, F.z.values)
+    env, eu, ed, einfo = environment_block(cfg, gal_e, lab, (F.ra.values, F.dec.values, F.z.values,
+                                                             F.group_id.values))
     for k, v in env.items():
         F[k] = v
-    if env:
-        units.update(ud[0]); desc.update(ud[1])
+    units.update(eu); desc.update(ed)
     munits = {k: u for k, (u, _) in MEMBER_COLS.items()}
     mdesc = {k: d for k, (_, d) in MEMBER_COLS.items()}
     Mout = pd.DataFrame({"row_idx": M.row_idx.values, "group_id": M.group_id.values})
@@ -235,18 +236,19 @@ def finalize(cfg, region, prefix, ml_groups=None):
         Mout["p_sel"] = M.P_SEL.values
     Mout["rank"], Mout["is_bcg"], Mout["is_cen"] = M["rank"].values, M.is_bcg.values, M.is_cen.values
     if env and e.get("members"):
-        # per galaxy, at its z_used; delta_ex excludes the galaxy itself
-        menv, mud = environment_block(cfg, gal_e, rmeta, np.arange(len(gal)), (M.RA.values, M.DEC.values),
-                                      M.row_idx.values, M.z_used.values)
+        # per galaxy, at its z_used; delta_ex excludes its group (the galaxy itself if isolated)
+        menv, mu, md, _ = environment_block(cfg, gal_e, lab, (M.RA.values, M.DEC.values, M.z_used.values,
+                                                              lab[M.row_idx.values]))
         for k, v in menv.items():
             Mout[k] = v
-        munits.update(mud[0]); mdesc.update({k: d.replace("the group's own members", "the galaxy itself")
-                                             for k, d in mud[1].items()})
+        munits.update(mu)
+        mdesc.update({k: d.replace("the group's own members", "the galaxy's group (itself if isolated)")
+                      for k, d in md.items()})
 
     meta = {"format_version": FORMAT_VERSION, "created": datetime.datetime.now().isoformat(timespec="seconds"),
             "code_version": git_version(), "region": rmeta, "cosmology": cfg["cosmology"],
             "units": "masses Msun/h (M200b); distances comoving Mpc/h; magnitudes M - 5 log10 h",
-            "grouping": cfg["grouping"], "ml": cfg["ml"], "environment": e,
+            "grouping": cfg["grouping"], "ml": cfg["ml"], "environment": e, "environment_info": einfo,
             "incompleteness": cfg.get("incompleteness")}
     write(F, out_g, meta, units, desc)
     write(Mout, out_m, meta, munits, mdesc)

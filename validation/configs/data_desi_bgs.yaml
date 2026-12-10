@@ -44,8 +44,9 @@ grouping:
   zfill: Z_PZNN
 
 environment:                             # redshift-space overdensity around each group
-  radii: [2, 5, 10]                      # Mpc/h
+  radii: [2, 5, 10]                      # Mpc/h: cylinders of +-1000 km/s
   tracer: observed                       # own spec-z, weighted by 1/P_SEL
+  bias_correct: [10]                     # also delta_bc_10 and delta_vl_10 (pct_R always)
   # randoms: bgs_randoms.parquet         # RA/DEC randoms for the footprint (recommended for data)
   # members: true                        # also per galaxy
 

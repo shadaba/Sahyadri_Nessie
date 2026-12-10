@@ -1,12 +1,17 @@
-"""Check the redshift-space overdensity of a collided mock against the complete-sample truth.
+"""Validate the environment columns on a collided mock.
 
   python env_check.py CONFIG_USED.yaml REGION GROUPS_FINAL.parquet MEMBERS_FINAL.parquet
 
-At the same group centres, delta_R from the tracers 'observed' (own spec-z, weight 1/P_SEL) and
-'all' (every target at z_used) is compared to 'parent' (every target at its true redshift-space
-z, i.e. no targeting incompleteness). Also: mean 1 + delta at random points in the survey
-(normalisation, should be 1) and the median delta_R against the true halo mass.
+1. Observed tracer (own spec-z, 1/P_SEL) and all targets at z_used against the complete-sample
+   truth (parent: every target at its true redshift-space z) at the same group centres, for the
+   configured aperture (cylinder by default) and for spheres.
+2. Redshift dependence: median delta_ex_R, its bias-corrected version and the percentile for
+   groups at fixed true halo mass in redshift bins (a tracer-independent environment measure
+   should not drift with z, apart from the slow growth of structure).
+3. Bias correction against a volume-limited tracer (complete sample, M_r - 5 log h < absmag_vl,
+   z < zmax_vl): the slope of delta_bc against delta_VL should not depend on z.
 """
+import copy
 import sys
 
 import numpy as np
@@ -18,58 +23,88 @@ import environment as envm
 
 cfg = yaml.safe_load(open(sys.argv[1]))
 region, gfile, mfile = sys.argv[2:5]
-e = cfg["environment"]
-radii = [float(r) for r in e["radii"]]
+e0 = cfg["environment"]
+om = cfg["cosmology"]["omega_m"]
+radii = [float(r) for r in e0["radii"]]
 gal = pq.read_table(region, columns=["RA", "DEC", "Z", "R_MAG_ABS", "OBS", "P_SEL"]).to_pandas()
 mem = pd.read_parquet(mfile, columns=["row_idx", "group_id", "z_used"])
 gal["z_used"] = np.nan
 gal.loc[mem.row_idx.values, "z_used"] = mem.z_used.values
-lab = np.full(len(gal), -1, np.int64)
-lab[mem.row_idx.values] = mem.group_id.values
+lab = -(np.arange(len(gal), dtype=np.int64) + 2)
+ing = mem.group_id.values >= 0
+lab[mem.row_idx.values[ing]] = mem.group_id.values[ing]
 G = pd.read_parquet(gfile)
-fp = envm.Footprint(gal.RA.values, gal.DEC.values, e["cell_deg"])
-om = cfg["cosmology"]["omega_m"]
+cen = (G.ra.values, G.dec.values, G.z.values, G.group_id.values)
+sel = (G.n_mem >= 5).values
 
-rng = np.random.default_rng(3)
-nr = 20000
-# random points: uniform in RA/sinDec box around the data, volume-weighted in z, inside the mask
-ra = rng.uniform(gal.RA.min(), gal.RA.max(), nr)
-dec = np.degrees(np.arcsin(rng.uniform(*np.sin(np.radians([gal.DEC.min(), gal.DEC.max()])), nr)))
-chi_of, z_of = envm.comoving(om)
-cmax = chi_of(0.24)
-zr = z_of(cmax * np.cbrt(rng.uniform((chi_of(0.02) / cmax) ** 3, 1, nr)))
-ins = fp.inside(ra, dec)
-ra, dec, zr = ra[ins], dec[ins], zr[ins]
 
-res = {}
-for mode in ("parent", "observed", "all"):
-    t = envm.tracers(gal, mode, absmag_max=e.get("absmag_max"))
-    D = envm.Density(*t[:4], fp, om, e.get("zmin"), e.get("zmax"), e["smooth_mpc"], e["nmc"], e["fmin"])
-    res[mode] = D.delta(G.ra.values, G.dec.values, G.z.values, radii, lab[D.keep], G.group_id.values)
-    rnd = D.delta(ra, dec, zr, radii)
-    print(f"{mode:9s} tracers {len(D.keep):7d}  random points: " +
-          "  ".join(f"<1+d_{R:g}> = {np.nanmean(1 + rnd[f'delta_{R:g}']):.3f}" for R in radii))
+def run(**kw):
+    e = copy.deepcopy(e0)
+    e.update(kw)
+    return envm.measure(gal, lab, cen, e, om, verbose=False)
 
-sel = G.n_mem >= 5
-print("\ngroups with >= 5 members (%d); log10(1 + delta) vs parent: Pearson r, rms, median offset" % sel.sum())
-for mode in ("observed", "all"):
+
+def compare(res, ref, title):
+    print(title)
     for R in radii:
-        for kind in ("delta", "delta_ex"):
-            k = f"{kind}_{R:g}"
-            a, b = res[mode][k][sel], res["parent"][k][sel]
-            ok = np.isfinite(a) & np.isfinite(b) & (a > -1) & (b > -1)
-            la, lb = np.log10(1 + a[ok]), np.log10(1 + b[ok])
-            print(f"  {mode:9s} {k:12s} r={np.corrcoef(la, lb)[0, 1]:.3f}  rms={np.std(la - lb):.3f} dex  "
-                  f"offset={np.median(la - lb):+.3f}  (n={ok.sum()}, parent median 1+d = {np.median(1 + b[ok]):.2f})")
+        k = f"delta_ex_{R:g}"
+        a, b = res[k][sel], ref[k][sel]
+        ok = np.isfinite(a) & np.isfinite(b) & (a > -1) & (b > -1)
+        la, lb = np.log10(1 + a[ok]), np.log10(1 + b[ok])
+        print(f"  {k:12s} r={np.corrcoef(la, lb)[0, 1]:.3f}  rms={np.std(la - lb):.3f} dex  "
+              f"offset={np.median(la - lb):+.3f}  (truth median 1+d = {np.median(1 + b[ok]):.2f})")
+
+
+shape = e0.get("shape", "cylinder")
+out = {}
+for tr in ("parent", "observed", "all"):
+    out[tr], info = run(tracer=tr, bias_correct=[10] if tr != "all" else [])
+    if tr == "observed":
+        absmag_vl = info["bias_ref"]["absmag_max"]
+    for t in info.get("bias", []):
+        print(f"{tr}: b(z)/b({t['z_ref']}) R={t['R']:g}: " + " ".join(
+            f"{z:.3f}:{b:.2f}+-{er:.2f}/{f:.2f}" for z, b, er, f in
+            zip(t["z"], t["b_rel_measured"], t["b_rel_err"], t["b_rel_fit"])))
+print(f"\n1. {shape}, groups with >= 5 members ({sel.sum()}): vs the complete-sample truth")
+compare(out["observed"], out["parent"], " observed (1/P_SEL)")
+compare(out["all"], out["parent"], " all targets at z_used")
+res_vl_o = {"delta_ex_10": out["observed"]["delta_ex_vl_10"]}
+res_vl_p = {"delta_ex_10": out["parent"]["delta_ex_vl_10"]}
+_r = radii
+radii = [10.0]
+compare(res_vl_o, res_vl_p, " volume-limited reference, observed vs complete")
+radii = _r
+if shape != "sphere":
+    sp = {tr: run(tracer=tr, shape="sphere", percentile=False, bias_correct=[])[0] for tr in ("parent", "observed")}
+    compare(sp["observed"], sp["parent"], " sphere, observed (for reference)")
 
 if "true_logM" in G:
-    print("\nmedian delta_ex (parent | observed) in bins of true halo mass, groups >= 5 members")
-    bins = [12.5, 13, 13.5, 14, 14.5, 15.5]
-    for lo, hi in zip(bins[:-1], bins[1:]):
-        m = sel & (G.true_logM >= lo) & (G.true_logM < hi)
-        print(f"  logM {lo}-{hi} (n={m.sum():5d}) " + "  ".join(
-            f"R{R:g}: {np.nanmedian(res['parent'][f'delta_ex_{R:g}'][m]):6.2f} | "
-            f"{np.nanmedian(res['observed'][f'delta_ex_{R:g}'][m]):6.2f}" for R in radii))
-for R in radii:
-    print(f"f_in_{R:g}: fraction of groups with f_in < 1: {np.mean(res['parent'][f'f_in_{R:g}'] < 0.999):.3f}, "
-          f"delta NaN (f_in < {e['fmin']}): {np.mean(np.isnan(res['parent'][f'delta_{R:g}'])):.3f}")
+    zb = [0.0, 0.05, 0.1, 0.15, 0.2, 0.25]
+    for lo, hi in [(13.0, 13.5), (13.5, 14.0), (14.0, 14.5)]:
+        print(f"\n2. groups >= 5 members with true log M {lo}-{hi}: median per z bin")
+        print("   z bin      n   " + "  ".join(f"{s:>9s}" for s in
+              ["dex10 par", "dex10 obs", "bc10 par", "bc10 obs", "vl10 par", "vl10 obs", "pct10 obs", "pct5 obs",
+               "pct2 obs"]))
+        for a, b in zip(zb[:-1], zb[1:]):
+            m = sel & (G.true_logM >= lo).values & (G.true_logM < hi).values & (G.z >= a).values & (G.z < b).values
+            if m.sum() < 20:
+                continue
+            p, o = out["parent"], out["observed"]
+            v = [p["delta_ex_10"], o["delta_ex_10"], p["delta_ex_bc_10"], o["delta_ex_bc_10"],
+                 p["delta_ex_vl_10"], o["delta_ex_vl_10"], o["pct_10"], o["pct_5"], o["pct_2"]]
+            print(f"   {a:.2f}-{b:.2f} {m.sum():5d}   " + "  ".join(f"{np.nanmedian(x[m]):9.2f}" for x in v))
+
+# 3. volume-limited complete-sample tracer as reference (bias constant with z), independent of
+#    the bias estimate: slope of delta_10 against delta_10(VL) at the group centres per z bin
+vl = run(tracer="parent", absmag_max=absmag_vl, percentile=False, bias_correct=[])[0]
+print(f"\n3. slope of delta_10 against the volume-limited delta_10 (complete sample, M < {absmag_vl:.2f}), "
+      f"groups >= 2 members, per z bin: should not depend on z after the correction")
+print("   z bin       n   raw(parent)  bc(parent)  raw(obs)  bc(obs)")
+for a, b in [(0.02, 0.05), (0.05, 0.08), (0.08, 0.11), (0.11, 0.14), (0.14, 0.17), (0.17, 0.20), (0.20, 0.23),
+             (0.23, 0.25)]:
+    m = (G.z >= a).values & (G.z < b).values & np.isfinite(vl["delta_10"])
+    x = vl["delta_10"][m]
+    sl = lambda y: np.polyfit(x[np.isfinite(y[m])], y[m][np.isfinite(y[m])], 1)[0]
+    print(f"   {a:.2f}-{b:.2f} {m.sum():6d}   {sl(out['parent']['delta_10']):9.3f}  "
+          f"{sl(out['parent']['delta_bc_10']):9.3f}  {sl(out['observed']['delta_10']):9.3f}  "
+          f"{sl(out['observed']['delta_bc_10']):9.3f}")

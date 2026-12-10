@@ -58,8 +58,11 @@ DEFAULTS = {
     "mass": {"coef": "calibrate", "start": os.path.join(HERE, "models", "mass_calib_sahyadri_r3.json")},
     "ml": {"model": "train", "cut": 0.4, "nmin": 5, "logm": 13.0},
     "environment": {   # redshift-space overdensity around groups (catalogue.py, environment.py)
-        "radii": [2, 5, 10], "tracer": "observed", "absmag_max": None, "zmin": None, "zmax": None,
-        "smooth_mpc": 30, "nmc": 256, "fmin": 0.5, "cell_deg": 0.2, "box": None, "randoms": None,
+        "radii": [2, 5, 10], "shape": "cylinder", "los_kms": 1000.0, "tracer": "observed",
+        "absmag_max": None, "zmin": None, "zmax": None, "smooth_mpc": 30, "nmc": 256, "fmin": 0.5,
+        "cell_deg": 0.2, "box": None, "randoms": None,
+        "percentile": True, "nref": 100000, "nref_bin": 2000,     # pct_R at fixed redshift
+        "bias_correct": [10], "bias_zref": 0.1, "nrand": 100000,  # delta_bc_R
         "members": False,
     },
     "output": {"extended": False},

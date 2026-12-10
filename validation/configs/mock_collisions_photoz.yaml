@@ -59,7 +59,12 @@ ml:
 
 environment:                 # redshift-space overdensity around each group (docs/QUICKSTART.md 7a)
   radii: [2, 5, 10]          # Mpc/h; [] to switch off
+  shape: cylinder            # cylinder (+-los_kms, contains the fingers of god) | sphere
+  los_kms: 1000
   tracer: observed           # observed (1/P_SEL weights) | all (z_used) | parent (true z, mocks)
+  percentile: true           # pct_R: percentile at fixed redshift
+  bias_correct: [10]         # delta_bc_10 (bias-corrected) and delta_vl_10 (volume-limited)
+  bias_zref: 0.1
   # absmag_max: -20.5        # volume-limited tracer, with zmax
   # zmax: 0.15
   members: false             # true: also per galaxy in the members file

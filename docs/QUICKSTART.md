@@ -194,8 +194,11 @@ members:
 | `row_bcg`, `row_cen` | | row (members `row_idx`) of the brightest and of the centre member |
 | `bcg_<ID>` | | each `target.keep_columns` entry (e.g. `TARGETID`) of the brightest member |
 | `f_unobs`, `f_pzonly`, `pbar` | | members without their own z; of those, kept photo-z; mean P_SEL |
-| `delta_R`, `delta_ex_R` | | redshift-space overdensity in a sphere of R Mpc/h; `_ex` without the group's own members (§7a) |
-| `nexp_R`, `f_in_R` | | expected tracer count (shot noise ≈ 1/√nexp); fraction of the sphere inside the survey |
+| `delta_R`, `delta_ex_R` | | overdensity in a cylinder of projected radius R Mpc/h and ±1000 km/s (R = 2, 5, 10); `_ex` without the group's own members (§7a) |
+| `nexp_R`, `f_in_R` | | expected tracer count (shot noise ≈ 1/√nexp); fraction of the cylinder inside the survey |
+| `pct_R` | | percentile (0–100) of `delta_ex_R` among tracer galaxies at the same redshift: compare across z |
+| `delta_vl_10`, `delta_ex_vl_10`, `nexp_vl_10` | | the same from a volume-limited tracer complete at all z: bias independent of z |
+| `delta_bc_10`, `delta_ex_bc_10` | | flux-limited δ rescaled by b(z_ref)/b(z), with b(z) measured from the data |
 | `true_halo_id`, `true_logM`, `true_primary` | | **mocks only**: majority halo, its log M200b, primary match |
 | `x_*` | | with `output.extended: true`, every internal feature (ML inputs, Nessie masses) |
 
@@ -210,7 +213,7 @@ members:
 | `z_source` | 0 own spectroscopic z; 1 borrowed from a photo-z-consistent neighbour; 2 own photo-z |
 | `absmag_r`, `p_sel` | M_r − 5 log h; selection probability |
 | `rank`, `is_bcg`, `is_cen` | brightness rank in the group (0 brightest, −1 isolated); brightest member; centre member |
-| `delta_R`, … | with `environment.members: true`, the overdensity at each galaxy (`_ex`: without the galaxy itself) |
+| `delta_R`, … | with `environment.members: true`, the same columns at each galaxy (`_ex`: without its group, or itself if isolated) |
 
 To keep your own identifiers, list them under the target. They are carried through to both files:
 
@@ -227,56 +230,81 @@ Other files in `workdir`:
   ML mass and the junk cut.
 - `*.log`: diagnostics of each step.
 
-### 7a. Environment: redshift-space overdensity (`environment:`)
+### 7a. Environment: galaxy overdensity (`environment:`)
 
-For every group centre and each radius R:
+For every group centre (ra, dec, z) and each radius R:
 
-δ_R = N_w(< R) / N_exp(< R) − 1
+δ_R = N_w / N_exp − 1
 
-- The sphere is centred at (ra, dec, z) in redshift space: comoving coordinates from the observed
-  redshifts.
-- N_w is the weighted count of tracer galaxies inside it.
-- N_exp is the integral of the smoothed mean tracer density n̄(χ) over the part of the sphere
-  inside the survey. The angular footprint and the redshift limits are both included, so edges
-  are corrected exactly, and `f_in_R` reports how much of the sphere lies inside.
+- **Aperture.** By default a cylinder of projected radius R (comoving Mpc/h) and ±1000 km/s
+  along the line of sight, which is about ±10 Mpc/h. It is long enough to contain the fingers of
+  god, so redshift-space distortions inside groups do not change the count. A redshift-space
+  sphere is available with `shape: sphere`.
+- **N_w** is the weighted count of tracer galaxies in the aperture.
+- **N_exp** is the integral of the smoothed mean tracer density n̄(χ) over the part of the
+  aperture inside the survey. The angular footprint and the redshift limits are both included, so
+  edges are corrected exactly, and `f_in_R` reports how much of the aperture lies inside.
 - δ is NaN where `f_in_R < fmin`.
+
+A flux-limited tracer is brighter, and so more biased, at higher z. The catalogue gives three
+ways to compare environments across redshift:
+
+| column | what it is | when to use it |
+|---|---|---|
+| `pct_R` | percentile of `delta_ex_R` among the tracer galaxies at the same z, each with its own group excluded and weighted 1/P_SEL | ranking environments; robust at every R and z |
+| `delta_vl_10` | δ from the volume-limited reference only: tracers brighter than the faint limit at the top of the redshift range (here M_r − 5 log h < −19.33, 57% of the observed galaxies) | an absolute δ with the same galaxy population at every z |
+| `delta_bc_10` | δ_10 × b(z_ref)/b(z). b(z) is the bias of the flux-limited tracer relative to the reference. It is measured at the same random points as [Var(δ) − shot noise] / [Cov(δ, δ_ref) − cross shot noise], so cosmic variance cancels, and fitted as non-decreasing in z. The table is in the file metadata (`environment_info.bias`). | the flux-limited δ with its lower noise, on a common bias scale |
 
 ```yaml
 environment:
-  radii: [2, 5, 10]       # Mpc/h; [] switches it off
-  tracer: observed        # observed: own spec-z, weight 1/P_SEL | all: every target at z_used | parent: mocks, true z
-  absmag_max: null        # e.g. -20.5 (M - 5 log h) with zmax for a volume-limited tracer
+  radii: [2, 5, 10]         # Mpc/h; [] switches it off
+  shape: cylinder           # cylinder (+-los_kms along the line of sight) | sphere
+  los_kms: 1000
+  tracer: observed          # observed: own spec-z, weight 1/P_SEL | all: every target at z_used | parent: mocks, true z
+  absmag_max: null          # restrict the main tracer to a volume-limited sample (with zmax)
   zmin: null
   zmax: null
-  smooth_mpc: 30          # smoothing of nbar(chi) along the line of sight
-  nmc: 256                # Monte-Carlo points per sphere for N_exp and f_in
+  percentile: true          # pct_R
+  nref: 100000              # reference galaxies for the percentiles ...
+  nref_bin: 2000            # ... per redshift bin
+  bias_correct: [10]        # radii with delta_bc_R and delta_vl_R
+  bias_zref: 0.1            # delta_bc is put on the bias of the tracer at this z
+  bias_ref_absmag: null     # volume-limited reference limit (default: faint limit at the top of the z range)
+  nrand: 100000             # random points for the bias measurement
+  smooth_mpc: 30            # smoothing of nbar(chi) along the line of sight
+  nmc: 256                  # Monte-Carlo points per aperture for N_exp and f_in
   fmin: 0.5
-  cell_deg: 0.2           # footprint = (RA, sin Dec) cells occupied by the targets ...
-  randoms: null           # ... or by a randoms file (RA, DEC), better for masks with holes
-  box: null               # ... or an RA/Dec box {ra: [lo, hi], dec: [lo, hi]}
-  members: false          # true: also per galaxy in the members file
+  cell_deg: 0.2             # footprint = (RA, sin Dec) cells occupied by the targets ...
+  randoms: null             # ... or by a randoms file (RA, DEC), better for masks with holes
+  box: null                 # ... or an RA/Dec box {ra: [lo, hi], dec: [lo, hi]}
+  members: false            # true: also per galaxy in the members file
 ```
 
-The default flux-limited tracer gives δ with zero mean at every redshift. Its shot noise grows with
-z (see `nexp_R`), and because the tracer luminosity changes with z, so does the bias. For
-comparisons across redshift, use a volume-limited tracer (`absmag_max` with `zmax`).
+**Validation on the collided Sahyadri mock** (K = 2, 91% observed; groups with ≥ 5 members). Each
+observed δ_ex is compared with the complete-sample truth (all targets at their true z) at the
+same centres:
 
-Validation on the collided Sahyadri mock (K = 2, 91% observed), groups with ≥ 5 members. Each
-`observed` δ is compared with the complete-sample truth (`parent`) at the same centres:
-
-| R (Mpc/h) | rms Δlog(1+δ_ex), observed | rms, all targets at z_used | r (observed) |
+| R (Mpc/h) | cylinder, observed 1/P_SEL | cylinder, all targets at z_used | sphere, observed |
 |---|---|---|---|
-| 2 | 0.098 dex | 0.112 dex | 0.966 |
-| 5 | 0.037 dex | 0.056 dex | 0.993 |
-| 10 | 0.016 dex | 0.042 dex | 0.998 |
+| 2 | 0.048 dex (r = 0.992) | 0.055 dex | 0.098 dex |
+| 5 | 0.023 dex (r = 0.997) | 0.040 dex | 0.037 dex |
+| 10 | 0.014 dex (r = 0.998) | 0.037 dex | 0.016 dex |
+| 10, volume-limited | 0.018 dex (r = 0.997) | | |
 
-- The median offsets are below 0.005 dex.
-- At random points, ⟨1+δ⟩ is 1.00–1.02.
-- Using borrowed redshifts (`all`) is worse, so `observed` is the default.
-- In the most massive halos (> 10^14.5), δ_2 is low by about 10%. Cores lose more targets than
-  P_SEL predicts.
-- Reproduce with `python validation/env_check.py workdir/config_used.yaml workdir/target_region.parquet
-  GROUPS MEMBERS`.
+- The cylinder halves the error at 2 Mpc/h compared with the sphere.
+- Median offsets are below 0.003 dex.
+- In this mock the bias of the flux-limited tracer at 10 Mpc/h hardly changes with z:
+  b(z)/b(0.1) = 0.94 at z = 0.03 and 0.99–1.04 for z = 0.05–0.25, with errors of 0.01–0.03.
+- So at fixed true halo mass, the raw, bias-corrected and volume-limited δ_10 and `pct_10` all
+  behave the same across redshift.
+- The correction may matter more for a shallower survey, or for one whose tracer luminosity
+  changes more with z.
+- At dense group centres, the flux-limited tracer at z < 0.05 is about 15% less biased than the
+  reference. That is non-linear, and `delta_bc` recovers only part of it, so use `delta_vl_10` or
+  `pct_R` for nearby groups.
+
+Reproduce with `python validation/env_check.py workdir/config_used.yaml workdir/target_region.parquet
+GROUPS MEMBERS`. It takes about 5 minutes on 0.96M targets.
 
 ## 8. What to expect (Sahyadri mocks, held out; N ≥ 5, M ≥ 10^13 Msun/h)
 
