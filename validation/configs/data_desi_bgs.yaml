@@ -1,0 +1,47 @@
+# Real data: the target catalogue carries OBS (has a spectroscopic redshift), P_SEL (selection
+# probability from the targeting team) and Z_PHOT (photo-z); Z may be empty where OBS = 0.
+# The mass calibration and the ML step are trained on mocks run through THE SAME selection and
+# photo-z models, so make those match the survey (selection and photoz blocks below).
+# python validation/pipeline.py validation/configs/data_desi_bgs.yaml
+workdir: runs/bgs_data
+
+cosmology: {h: 0.6736, omega_m: 0.3138}
+
+target:
+  file: /path/to/bgs_targets.parquet     # parquet, csv or fits
+  columns:                               # pipeline name: column in your file
+    RA: TARGET_RA
+    DEC: TARGET_DEC
+    Z: Z                                 # spectroscopic redshift (NaN / anything where OBS = 0)
+    R_MAG_ABS: ABSMAG_R                  # k+e corrected absolute magnitude
+    OBS: HAS_SPEC                        # 1 / 0
+    P_SEL: PROB_OBS
+    Z_PHOT: Z_PHOT_MEDIAN
+  absmag_convention: M                   # M (h = cosmology.h) or M-5logh
+  incompleteness: columns                # read OBS, P_SEL, Z_PHOT from the file
+  area_deg2: 1000.0                      # footprint area of this catalogue
+  cut: {z: [0.0, 0.25]}                  # optional ra/dec/z cuts (unobserved targets are kept)
+
+training:
+  - name: mock1
+    file: outputs/r3_satnfw_ra100-140_dec-15-15_z0.25.parquet
+    nz: outputs/nz_r3_satnfw.csv
+    incompleteness: simulate
+    area_deg2: 1186.3
+  - name: mock2                          # optional: test mock for the mass calibration report
+    file: outputs/r4_satnfw_ra100-140_dec-15-15_z0.25.parquet
+    nz: outputs/nz_r4_satnfw.csv
+    incompleteness: simulate
+    area_deg2: 1186.3
+
+incompleteness:                          # used to SIMULATE the selection in the training mocks
+  selection: {model: table, file: bgs_p_of_nf.csv, theta_arcsec: 55}
+  photoz: {model: empirical, file: bgs_photoz_calibration.parquet, zspec_col: Z, zphot_col: Z_PHOT_MEDIAN}
+
+grouping:
+  sample: nnz
+  zfill: Z_PZNN
+
+output:
+  groups: runs/bgs_data/bgs_groups.parquet     # one row per group, with logM_ml, p_good, selected
+  members: runs/bgs_data/bgs_members.parquet   # one row per target: group_id, row_idx, z_used

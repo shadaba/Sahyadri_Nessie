@@ -3,6 +3,8 @@
 Train on one mock, apply to others:
   python ml_postprocess.py train REGION PREFIX MODEL.joblib [mass_target=dominant|uniq]
   python ml_postprocess.py apply MODEL.joblib REGION:PREFIX[,...] [cut=0.4] [out_suffix]
+Real data (no truth): write the final group catalogue with the ML mass and junk score
+  python ml_postprocess.py predict MODEL.joblib REGION PREFIX OUT.parquet [cut=0.4] [nmin=5] [logm=13]
 
 PREFIX is run_nessie.R output with tables=1 (one setting). Only observables enter the features:
 multiplicity, redshift, total observed luminosity, the luminosities of the three brightest
@@ -73,10 +75,12 @@ FEAT_P = ["pbar", "n_w", "logLw", "f_unobs"]
 
 def load(region, prefix):
     G = pd.read_parquet(glob.glob(prefix + "_grouptable_*.parquet")[0])
-    Hh = pd.read_parquet(glob.glob(prefix + "_halotable_*.parquet")[0])
-    if "n_par" not in Hh:
-        Hh["n_par"] = Hh.n
-    Hh["n_par"] = Hh.n_par.fillna(0)
+    hf = glob.glob(prefix + "_halotable_*.parquet")
+    Hh = pd.read_parquet(hf[0]) if hf else None      # None: real data, no truth
+    if Hh is not None:
+        if "n_par" not in Hh:
+            Hh["n_par"] = Hh.n
+        Hh["n_par"] = Hh.n_par.fillna(0)
     cols = pq.read_schema(region).names
     gal = pq.read_table(region, columns=["RA", "DEC", "Z", "R_MAG_ABS"] +
                         (["P_SEL", "OBS"] if "P_SEL" in cols else []) +
@@ -108,7 +112,7 @@ def load(region, prefix):
     G = G.reset_index()
     G["lmsel"] = np.log10(G.M_sel)
     G["env3"] = environment(gal, G).reindex(G.group_id).values
-    G["ltrue"] = np.log10(G.M_best)
+    G["ltrue"] = np.log10(G.M_best) if "M_best" in G else np.nan
     return G, Hh
 
 
@@ -160,6 +164,24 @@ if sys.argv[1] == "train":
     joblib.dump({"reg": reg, "clf": clf, "target": target, "feat": feat}, model)
     print(f"trained on {prefix}: {len(tr)} groups for mass ({target}), {sel.sum()} for the classifier "
           f"(good fraction {good[sel].mean():.3f})")
+elif sys.argv[1] == "predict":
+    mdl = joblib.load(sys.argv[2])
+    region, prefix, out = sys.argv[3:6]
+    cut = float(sys.argv[6]) if len(sys.argv) > 6 else 0.4
+    nmin = int(sys.argv[7]) if len(sys.argv) > 7 else 5
+    logm = float(sys.argv[8]) if len(sys.argv) > 8 else 13.0
+    G, _ = load(region, prefix)
+    feat = mdl.get("feat", FEAT)
+    missing = [f for f in feat if f not in G]
+    if missing:
+        sys.exit(f"features {missing} missing: the catalogue must carry the same incompleteness "
+                 f"columns as the training mocks")
+    G["logM_ml"] = mdl["reg"].predict(G[feat])
+    G["p_good"] = mdl["clf"].predict_proba(G[feat].assign(lml=G.logM_ml))[:, 1]
+    G["selected"] = (G.n >= nmin) & (G.logM_ml >= logm) & (G.p_good >= cut)
+    G.drop(columns=[c for c in ("ltrue",) if c in G]).to_parquet(out)
+    print(f"{len(G)} groups -> {out}; selected (n >= {nmin}, log M_ml >= {logm}, p_good >= {cut}): "
+          f"{int(G.selected.sum())}")
 else:
     mdl = joblib.load(sys.argv[2])
     cut = float(sys.argv[4]) if len(sys.argv) > 4 else 0.4

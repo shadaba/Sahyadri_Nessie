@@ -1,0 +1,58 @@
+# Mocks with a simulated fibre-collision selection and photo-z for the targets without a redshift.
+# The training mocks get their own selection draw (seed + 1, + 2, ...).
+# python validation/pipeline.py validation/configs/mock_collisions_photoz.yaml
+workdir: runs/mock_collisions
+
+target:
+  file: outputs/r4_satnfw_ra100-140_dec-15-15_z0.25.parquet
+  nz: outputs/nz_r4_satnfw.csv
+  incompleteness: simulate
+  area_deg2: 1186.3
+
+training:
+  - name: r3
+    file: outputs/r3_satnfw_ra100-140_dec-15-15_z0.25.parquet
+    nz: outputs/nz_r3_satnfw.csv
+    incompleteness: simulate
+    area_deg2: 1186.3
+
+incompleteness:
+  seed: 1
+  selection:                 # P_SEL as a function of the number of targets within theta_arcsec
+    model: passes            # passes | table | python | columns
+    theta_arcsec: 55
+    passes: 2                # p = min(1, passes / (1 + n_f))**alpha, floored at pmin
+    alpha: 1
+    pmin: 0.05
+    # model: table           # p(n_f) from a csv with columns n_f, p
+    # file: my_p_of_nf.csv
+    # model: python          # any function(n_f, table, rng) -> p
+    # function: validation/configs/custom_models.py:p_select
+  photoz:
+    model: gaussian          # gaussian | empirical | python | column | none
+    sigma: 0.013             # scatter / (1 + z)
+    f_cat: 0.02              # catastrophic failures, uniform in [0, catmax]
+    catmax: 0.5
+    # model: empirical       # resample (z_phot - z_spec)/(1 + z_spec) from a calibration sample
+    # file: photoz_calibration.parquet
+    # zspec_col: Z_SPEC
+    # zphot_col: Z_PHOT
+    # nbins: 10
+    # model: python          # any function(z, table, rng) -> z_phot
+    # function: validation/configs/custom_models.py:photoz_draw
+    # sigma_match: 0.015     # scatter used in the consistency test (default: sigma, or NMAD)
+  borrowing:                 # unobserved target <- nearest observed one consistent with its photo-z
+    nsig: 2
+    theta_arcsec: 180
+    k: 32
+
+grouping:
+  sample: nnz                # parent | obs | nnz | hybrid
+  zfill: Z_PZNN              # Z_PZNN (photo-z-guided) or Z_NN (nearest neighbour only)
+  llunobs: 0.5
+
+mass:
+  coef: calibrate            # or a json from an earlier run (mass_calib.py output)
+ml:
+  model: train               # or a joblib from an earlier run, or none
+  cut: 0.4

@@ -1,42 +1,39 @@
-"""Simple fibre-collision incompleteness for a cut-sky region (stand-in for full target assignment).
+"""Targeting incompleteness for a cut-sky catalogue: selection, photo-z and redshift borrowing.
 
-Every galaxy (the parent = target sample) counts its target neighbours within the fibre scale
-theta_f (arcsec):  n_f = number of other targets within theta_f. Its selection probability is a
-known function of that count; the default "passes" model is
+A simple stand-in for full target assignment. Three independent pieces, each configurable
+(the `incompleteness` block of the pipeline YAML, see docs/QUICKSTART.md):
 
-    p = min(1, K / (1 + n_f)) ** alpha,   floored at pmin,
+1. Selection: which targets get a redshift. Every target counts its target neighbours within
+   the fibre scale theta_f, NFIB = n_f. Models for the selection probability P_SEL:
+     passes   p = min(1, K / (1 + n_f)) ** alpha, floored at pmin (K = effective passes)
+     table    p(n_f) interpolated from a csv file with columns n_f, p
+     python   any function "file.py:func" or "module:func", called as func(n_f, table, rng) -> p
+     columns  P_SEL and OBS are already in the catalogue (real data, or an external assignment)
+   For the first three, ONE realisation is drawn (independent Bernoulli): OBS = 1 if observed.
+2. Photometric redshift Z_PHOT for every target. Models:
+     gaussian   Z + sigma (1 + Z) N(0, 1); a fraction f_cat of catastrophic failures, drawn
+                uniformly in [0, catmax]
+     empirical  residuals (z_phot - z_spec) / (1 + z_spec) resampled, in quantile bins of z_spec,
+                from a calibration file (csv or parquet) with columns zspec_col, zphot_col
+     python     "file.py:func" or "module:func", called as func(z, table, rng) -> z_phot
+     column     Z_PHOT is already in the catalogue (real data)
+     none       no photo-z: Z_PZNN is then the plain nearest-neighbour redshift
+3. Redshift borrowing for the unobserved targets:
+     Z_NN, NN_IDX, SEP_NN        nearest observed target on the sky (redshift, 0-based row, arcsec)
+     Z_PZNN, PZNN_IDX, PZ_MATCH  nearest observed target within theta (among the k nearest) whose
+                                 redshift agrees with Z_PHOT to nsig * sigma_match * (1 + Z_PHOT);
+                                 if none, Z_PHOT itself (PZ_MATCH = 0, PZNN_IDX = -1)
 
-i.e. with K passes a clump of (1 + n_f) mutually colliding targets gets about K of them observed
-(alpha = 1). ONE realisation is drawn (independent Bernoulli with the given seed): OBS = 1 means
-the galaxy got a fibre and has its redshift. The probability P_SEL is kept as an input, as from the
-targeting team (for real data: from many realisations of the assignment).
+The selection and the photo-z use separate random streams (seed, seed + 1000), so changing the
+photo-z model leaves the observed set unchanged.
 
-Added columns:
-  NFIB   n_f, target neighbours within theta_f
-  P_SEL  selection probability
-  OBS    1 if observed in this realisation (has a redshift), else 0
-  Z_NN   for every galaxy, the redshift of the nearest OBSERVED galaxy on the sky other than
-         itself (the classic fibre-collision fix of e.g. Yang et al. 2007); for observed galaxies
-         it is only informative
-  SEP_NN angular separation to that neighbour (arcsec)
-  NN_IDX 0-based row of that neighbour in this file
-
-Photometric redshifts (for the targets without a spectrum, e.g. Legacy Surveys photo-z for the
-DESI BGS): every target gets
-  Z_PHOT   Z + sigma_pz (1 + Z) N(0, 1); a fraction f_cat are catastrophic failures, drawn
-           uniformly in [0, zcat_max]
-  Z_PZNN   photo-z-guided borrowing: the redshift of the nearest observed target within
-           pz_theta whose spectroscopic redshift agrees with Z_PHOT to nsig sigma_pz (1 + Z_PHOT),
-           among the k nearest; if there is none, Z_PHOT itself
-  PZ_MATCH 1 if Z_PZNN was borrowed from a neighbour, 0 if it is the photo-z
-  PZNN_IDX 0-based row of that neighbour, -1 if none
-
-Usage:
+Command line (the pipeline driver, pipeline.py, calls process() with the YAML blocks instead):
   python make_collisions.py REGION.parquet OUT.parquet [--theta 55] [--passes 1] [--alpha 1]
-                            [--pmin 0.05] [--seed 1] [--pz-sigma 0.013] [--pz-cat 0.02]
-                            [--pz-nsig 2] [--pz-theta 180] [--pz-k 32]
+         [--pmin 0.05] [--seed 1] [--pz-sigma 0.013] [--pz-cat 0.02] [--pz-nsig 2]
+         [--pz-theta 180] [--pz-k 32]
 """
 import argparse
+import importlib
 import json
 
 import numpy as np
@@ -52,6 +49,156 @@ def unit(ra, dec):
 
 def chord(theta_arcsec):
     return 2 * np.sin(np.radians(theta_arcsec / 3600.0) / 2)
+
+
+def load_func(spec):
+    """'path/to/file.py:func' or 'module.name:func'"""
+    mod, fn = spec.rsplit(":", 1)
+    if mod.endswith(".py"):
+        import importlib.util
+        sp = importlib.util.spec_from_file_location("user_model", mod)
+        m = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        return getattr(m, fn)
+    return getattr(importlib.import_module(mod), fn)
+
+
+def col(t, name):
+    return t[name].to_numpy(zero_copy_only=False).astype(float)
+
+
+def selection(t, xyz, cfg, rng):
+    """n_f, P_SEL, OBS"""
+    model = cfg.get("model", "passes")
+    theta = float(cfg.get("theta_arcsec", 55.0))
+    nf = cKDTree(xyz).query_ball_point(xyz, chord(theta), return_length=True, workers=-1) - 1
+    if model == "columns":
+        return nf, col(t, "P_SEL"), t["OBS"].to_numpy().astype(bool)
+    if model == "passes":
+        p = np.minimum(1.0, float(cfg.get("passes", 1)) / (1.0 + nf)) ** float(cfg.get("alpha", 1))
+    elif model == "table":
+        import pandas as pd
+        tab = pd.read_csv(cfg["file"])
+        p = np.interp(nf, tab.n_f.values, tab.p.values)
+    elif model == "python":
+        p = np.asarray(load_func(cfg["function"])(nf, t, rng), float)
+    else:
+        raise ValueError(f"unknown selection model {model}")
+    p = np.clip(p, float(cfg.get("pmin", 0.05)), 1.0)
+    return nf, p, rng.random(len(p)) < p
+
+
+def photoz(t, cfg, rng):
+    """Z_PHOT (None for model none) and the scatter used for the consistency test"""
+    model = cfg.get("model", "gaussian")
+    sig = float(cfg.get("sigma_match", cfg.get("sigma", 0.013)))
+    if model == "none":
+        return None, sig
+    if model == "column":
+        return col(t, "Z_PHOT"), sig
+    z = col(t, "Z")
+    if model == "gaussian":
+        zp = z + float(cfg.get("sigma", 0.013)) * (1 + z) * rng.standard_normal(len(z))
+        cat = rng.random(len(z)) < float(cfg.get("f_cat", 0.02))
+        zp[cat] = rng.uniform(0, float(cfg.get("catmax", 0.5)), cat.sum())
+    elif model == "empirical":
+        import pandas as pd
+        f = cfg["file"]
+        cal = pd.read_parquet(f) if f.endswith(".parquet") else pd.read_csv(f)
+        zs = cal[cfg.get("zspec_col", "z_spec")].values.astype(float)
+        res = (cal[cfg.get("zphot_col", "z_phot")].values - zs) / (1 + zs)
+        edges = np.quantile(zs, np.linspace(0, 1, int(cfg.get("nbins", 10)) + 1))
+        nb = len(edges) - 1
+        bc = np.clip(np.digitize(zs, edges) - 1, 0, nb - 1)
+        bz = np.clip(np.digitize(z, edges) - 1, 0, nb - 1)
+        zp = np.empty_like(z)
+        for b in range(nb):
+            m = bz == b
+            zp[m] = z[m] + (1 + z[m]) * rng.choice(res[bc == b], m.sum())
+        if "sigma_match" not in cfg:     # robust (NMAD) scatter of the calibration sample
+            sig = 1.4826 * np.median(np.abs(res - np.median(res)))
+    elif model == "python":
+        zp = np.asarray(load_func(cfg["function"])(z, t, rng), float)
+    else:
+        raise ValueError(f"unknown photo-z model {model}")
+    return np.clip(zp, 1e-3, None), sig
+
+
+def borrowing(z, zp, obs, xyz, sig, cfg):
+    """nearest observed neighbour, and the nearest one consistent with the photo-z"""
+    n = len(obs)
+    io = np.flatnonzero(obs)
+    tob = cKDTree(xyz[io])
+    d, j = tob.query(xyz, k=2, workers=-1)
+    self_hit = io[j[:, 0]] == np.arange(n)
+    jj = np.where(self_hit, j[:, 1], j[:, 0])
+    dd = np.where(self_hit, d[:, 1], d[:, 0])
+    out = {"Z_NN": z[io[jj]], "SEP_NN": np.degrees(2 * np.arcsin(dd / 2)) * 3600, "NN_IDX": io[jj]}
+    if zp is None:
+        out.update(Z_PZNN=out["Z_NN"], PZNN_IDX=out["NN_IDX"], PZ_MATCH=np.ones(n, bool))
+        return out
+    k, theta, nsig = int(cfg.get("k", 32)), float(cfg.get("theta_arcsec", 180)), float(cfg.get("nsig", 2))
+    idx = np.full(n, -1, np.int64)
+    for s0 in range(0, n, 200000):
+        sl = slice(s0, min(s0 + 200000, n))
+        d, j = tob.query(xyz[sl], k=k, distance_upper_bound=chord(theta), workers=-1)
+        ok = j < len(io)
+        cand = np.where(ok, io[np.minimum(j, len(io) - 1)], -1)
+        ok &= cand != np.arange(sl.start, sl.stop)[:, None]
+        tol = nsig * sig * (1 + zp[sl])
+        ok &= np.abs(z[np.maximum(cand, 0)] - zp[sl, None]) < tol[:, None]
+        first = np.argmax(ok, axis=1)
+        has = ok[np.arange(len(first)), first]
+        idx[sl] = np.where(has, cand[np.arange(len(first)), first], -1)
+    match = idx >= 0
+    out.update(Z_PZNN=np.where(match, z[np.maximum(idx, 0)], zp), PZNN_IDX=idx, PZ_MATCH=match)
+    return out
+
+
+def process(t, sel_cfg, pz_cfg, borrow_cfg, seed=1, verbose=True):
+    """add NFIB, P_SEL, OBS, Z_PHOT, Z_NN, SEP_NN, NN_IDX, Z_PZNN, PZNN_IDX, PZ_MATCH to table t"""
+    xyz = unit(col(t, "RA"), col(t, "DEC"))
+    nf, p, obs = selection(t, xyz, sel_cfg, np.random.default_rng(seed))
+    zp, sig = photoz(t, pz_cfg, np.random.default_rng(seed + 1000))
+    z = col(t, "Z")                      # NaN allowed for unobserved targets of real data
+    b = borrowing(z, zp, obs, xyz, sig, borrow_cfg)
+    cols = {"NFIB": nf.astype("int32"), "P_SEL": p.astype("float32"), "OBS": obs.astype("int8"),
+            "Z_NN": b["Z_NN"].astype("float32"), "SEP_NN": b["SEP_NN"].astype("float32"),
+            "NN_IDX": b["NN_IDX"].astype("int64"), "Z_PZNN": b["Z_PZNN"].astype("float32"),
+            "PZNN_IDX": b["PZNN_IDX"].astype("int64"), "PZ_MATCH": b["PZ_MATCH"].astype("int8")}
+    if zp is not None:
+        cols["Z_PHOT"] = zp.astype("float32")
+    for name, v in cols.items():
+        if name in t.column_names:
+            t = t.drop([name])
+        t = t.append_column(name, pa.array(v))
+    md = dict(t.schema.metadata or {})
+    md[b"collisions"] = json.dumps(dict(selection=sel_cfg, photoz=pz_cfg, borrowing=borrow_cfg,
+                                        seed=seed, sigma_match=sig), default=str).encode()
+    t = t.replace_schema_metadata(md)
+    if verbose:
+        report(t, nf, obs, z, b)
+    return t
+
+
+def report(t, nf, obs, z, b):
+    cen = t["CEN"].to_numpy().astype(bool) if "CEN" in t.column_names else None
+    print(f"{len(obs)} targets: <n_f> = {nf.mean():.3f}, observed fraction {obs.mean():.3f}"
+          + (f" (centrals {obs[cen].mean():.3f}, satellites {obs[~cen].mean():.3f})" if cen is not None else ""))
+    for lo, hi in ((0, 1), (1, 2), (2, 4), (4, 10**6)):
+        m = (nf >= lo) & (nf < hi)
+        if m.any():
+            print(f"  n_f in [{lo},{hi}): frac {m.mean():.3f}, observed {obs[m].mean():.3f}")
+    miss = ~obs
+    if not miss.any():
+        return
+    pm = b["PZ_MATCH"][miss].astype(bool)
+    print(f"  unobserved: median sep to nearest observed {np.median(b['SEP_NN'][miss]):.1f}\"; "
+          f"photo-z-consistent neighbour for {pm.mean():.3f}")
+    if np.isfinite(z[miss]).all():   # mocks: the true redshifts are known, check the borrowing
+        dv = lambda zz: np.abs(zz[miss] - z[miss]) * 3e5 / (1 + z[miss])
+        print(f"  |dv| < 500 km/s: nearest neighbour {(dv(b['Z_NN']) < 500).mean():.3f}, "
+              f"photo-z-guided (matched) {(dv(b['Z_PZNN'])[pm] < 500).mean():.3f}")
 
 
 def main():
@@ -70,80 +217,11 @@ def main():
     ap.add_argument("--pz-theta", type=float, default=180.0, help="arcsec")
     ap.add_argument("--pz-k", type=int, default=32)
     a = ap.parse_args()
-
-    t = pq.read_table(a.region)
-    ra, dec, z = (t[c].to_numpy().astype(float) for c in ("RA", "DEC", "Z"))
-    xyz = unit(ra, dec)
-    tree = cKDTree(xyz)
-    nf = tree.query_ball_point(xyz, chord(a.theta), return_length=True, workers=-1) - 1
-    p = np.clip(np.minimum(1.0, a.passes / (1.0 + nf)) ** a.alpha, a.pmin, 1.0)
-    rng = np.random.default_rng(a.seed)
-    obs = rng.random(len(p)) < p
-
-    # nearest observed neighbour (excluding the galaxy itself)
-    io = np.flatnonzero(obs)
-    d, j = cKDTree(xyz[io]).query(xyz, k=2, workers=-1)
-    self_hit = io[j[:, 0]] == np.arange(len(p))
-    jj = np.where(self_hit, j[:, 1], j[:, 0])
-    dd = np.where(self_hit, d[:, 1], d[:, 0])
-    znn = z[io[jj]]
-    sep = np.degrees(2 * np.arcsin(dd / 2)) * 3600
-
-    # photometric redshifts (own random stream, so OBS is the same for every photo-z setting)
-    rz = np.random.default_rng(a.seed + 1000)
-    zp = z + a.pz_sigma * (1 + z) * rz.standard_normal(len(z))
-    cat = rz.random(len(z)) < a.pz_cat
-    zp[cat] = rz.uniform(0, a.pz_catmax, cat.sum())
-    zp = np.clip(zp, 1e-3, None)
-    # guided borrowing: nearest observed neighbour consistent with the photo-z
-    pz_idx = np.full(len(z), -1, np.int64)
-    tob = cKDTree(xyz[io])
-    for s0 in range(0, len(z), 200000):
-        sl = slice(s0, min(s0 + 200000, len(z)))
-        d, j = tob.query(xyz[sl], k=a.pz_k, distance_upper_bound=chord(a.pz_theta), workers=-1)
-        ok = j < len(io)
-        cand = np.where(ok, io[np.minimum(j, len(io) - 1)], -1)
-        ok &= cand != np.arange(sl.start, sl.stop)[:, None]
-        tol = a.pz_nsig * a.pz_sigma * (1 + zp[sl])
-        ok &= np.abs(z[np.maximum(cand, 0)] - zp[sl, None]) < tol[:, None]
-        first = np.argmax(ok, axis=1)
-        has = ok[np.arange(len(first)), first]
-        pz_idx[sl] = np.where(has, cand[np.arange(len(first)), first], -1)
-    match = pz_idx >= 0
-    zpnn = np.where(match, z[np.maximum(pz_idx, 0)], zp)
-
-    for name, col in (("Z_PHOT", zp.astype("float32")), ("Z_PZNN", zpnn.astype("float32")),
-                      ("PZ_MATCH", match.astype("int8")), ("PZNN_IDX", pz_idx),
-                      ("NFIB", nf.astype("int32")), ("P_SEL", p.astype("float32")),
-                      ("OBS", obs.astype("int8")), ("Z_NN", znn.astype("float32")),
-                      ("SEP_NN", sep.astype("float32")), ("NN_IDX", io[jj].astype("int64"))):
-        if name in t.column_names:
-            t = t.drop([name])
-        t = t.append_column(name, pa.array(col))
-    md = dict(t.schema.metadata or {})
-    md[b"collisions"] = json.dumps(dict(theta_arcsec=a.theta, passes=a.passes, alpha=a.alpha,
-                                        pmin=a.pmin, seed=a.seed, pz_sigma=a.pz_sigma,
-                                        pz_cat=a.pz_cat, pz_catmax=a.pz_catmax, pz_nsig=a.pz_nsig,
-                                        pz_theta=a.pz_theta, pz_k=a.pz_k)).encode()
-    pq.write_table(t.replace_schema_metadata(md), a.out)
-
-    cen = t["CEN"].to_numpy().astype(bool) if "CEN" in t.column_names else np.ones(len(p), bool)
-    print(f"{len(p)} targets, theta_f = {a.theta}\" K = {a.passes} alpha = {a.alpha}")
-    print(f"  <n_f> = {nf.mean():.3f}, P(n_f = 0) = {(nf == 0).mean():.3f}")
-    print(f"  mean P_SEL = {p.mean():.3f}; observed fraction = {obs.mean():.3f} "
-          f"(centrals {obs[cen].mean():.3f}, satellites {obs[~cen].mean():.3f})")
-    for lo, hi in ((0, 1), (1, 2), (2, 4), (4, 1000)):
-        m = (nf >= lo) & (nf < hi)
-        print(f"  n_f in [{lo},{hi}): frac {m.mean():.3f}, observed {obs[m].mean():.3f}")
-    miss = ~obs
-    dz = (znn[miss] - z[miss]) * 3e5 / (1 + z[miss])
-    print(f"  unobserved: median sep to nearest observed {np.median(sep[miss]):.1f}\", "
-          f"|dv| < 500 km/s for {(np.abs(dz) < 500).mean():.3f} of them")
-    dzp = (zpnn[miss] - z[miss]) * 3e5 / (1 + z[miss])
-    mm = match[miss]
-    print(f"  photo-z sigma {a.pz_sigma}(1+z), f_cat {a.pz_cat}: guided borrowing for "
-          f"{mm.mean():.3f} of the unobserved; |dv| < 500 km/s for {(np.abs(dzp[mm]) < 500).mean():.3f}"
-          f" of those (all unobserved: {(np.abs(dzp) < 500).mean():.3f})")
+    t = process(pq.read_table(a.region),
+                dict(model="passes", theta_arcsec=a.theta, passes=a.passes, alpha=a.alpha, pmin=a.pmin),
+                dict(model="gaussian", sigma=a.pz_sigma, f_cat=a.pz_cat, catmax=a.pz_catmax),
+                dict(nsig=a.pz_nsig, theta_arcsec=a.pz_theta, k=a.pz_k), seed=a.seed)
+    pq.write_table(t, a.out)
 
 
 if __name__ == "__main__":

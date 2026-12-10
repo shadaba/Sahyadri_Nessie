@@ -1,0 +1,19 @@
+# Mock with every redshift (no targeting incompleteness): group, score against the true halos.
+# python validation/pipeline.py validation/configs/mock_complete.yaml
+workdir: runs/mock_complete
+
+target:
+  file: outputs/r4_satnfw_ra100-140_dec-15-15_z0.25.parquet   # any cut-sky mock
+  nz: outputs/nz_r4_satnfw.csv          # optional: full-sky n(z) (make_nz.py); else from the file
+  incompleteness: none                  # every target has its redshift
+  area_deg2: 1186.3                     # or give cut: {ra: [..], dec: [..]} to compute it
+
+training:                               # mocks with truth for the mass calibration and the ML step
+  - name: r3
+    file: outputs/r3_satnfw_ra100-140_dec-15-15_z0.25.parquet
+    nz: outputs/nz_r3_satnfw.csv
+    incompleteness: none
+    area_deg2: 1186.3
+
+grouping:
+  sample: parent                        # the complete catalogue

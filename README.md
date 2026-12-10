@@ -8,6 +8,10 @@ The Nessie R package is a tool for constructing galaxy-group catalogues from red
 
 This package aims to be as user-friendly as possible and requires minimal information. The core functionality can be run on any dataset with R.A., Dec., and redshift information if the appropriate linking lengths are known.
 
+> **Sahyadri validation fork:** to set up the environment in one go (`./setup_env.sh`) and run the
+> calibrated group-finding pipeline from a single YAML config, including targeting incompleteness,
+> fibre collisions and photo-z, see [docs/QUICKSTART.md](docs/QUICKSTART.md).
+
 ## Installation
 
 ### Installing R

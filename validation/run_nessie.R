@@ -26,6 +26,8 @@
 #   zfill=COL (sample=nnz/hybrid): the redshift given to unobserved targets, Z_NN (default) or
 #          Z_PZNN (photo-z-guided borrowing); llnomatch=f scales the linking lengths of those that
 #          found no photo-z-consistent neighbour (PZ_MATCH = 0, redshift = photo-z)
+#   h, om: cosmology (default Planck-like 0.6736, 0.3138); truth=auto|0: score against TRUE_GID /
+#          HALO_MASS when present (mocks); without them only the group catalogue is written
 #   weights=1 (sample=obs): group luminosity and richness are sums with w = 1/P_SEL, used in the
 #          calibrated mass and in the richness selection (n_sel = round(sum w)).
 #
@@ -57,7 +59,7 @@ suppressPackageStartupMessages({
 opt <- list(nu = "0", nz = "", zeval = "0.2", tables = "0", llclip = "3", masscoef = "",
             refine = "", refine_minlogm = "13", refine_iter = "1",
             dens = "", eta = "0", sample = "parent", comp = "none", weights = "0", attach = "0", llunobs = "1",
-            zfill = "Z_NN", llnomatch = "1")
+            zfill = "Z_NN", llnomatch = "1", h = "0.6736", om = "0.3138", truth = "auto")
 for (a in commandArgs(trailingOnly = TRUE)) {
   kv <- strsplit(a, "=", fixed = TRUE)[[1]]
   opt[[kv[1]]] <- kv[2]
@@ -66,8 +68,8 @@ nums <- function(x) as.numeric(strsplit(x, ",")[[1]])
 b0s <- nums(opt$b0); r0s <- nums(opt$r0); nus <- nums(opt$nu); clips <- nums(opt$llclip)
 zeval_max <- as.numeric(opt$zeval)
 
-H <- 0.6736
-OM <- 0.3138
+H <- as.numeric(opt$h)      # R_MAG_ABS is M - 5 log10 h; masses in Msun/h
+OM <- as.numeric(opt$om)
 cosmo <- FlatCosmology$new(h = H, omega_matter = OM)
 
 tab <- read_parquet(opt$region, as_data_frame = FALSE)
@@ -78,9 +80,14 @@ gal[, Z := as.numeric(Z)]
 message(sprintf("%d galaxies, %.1f deg2", nrow(gal), meta$area_deg2))
 
 gal[, ROW := .I - 1L]   # 0-based row in the region file
-# true halos from the parent catalogue (n_par: members among all targets)
-halos <- gal[, .(M200B = HALO_MASS[1], z_halo = median(Z_COSMO), n_par = .N), by = TRUE_GID]
-setnames(halos, "TRUE_GID", "halo_id")
+# truth (mocks): TRUE_GID and HALO_MASS; without them (real data) no scoring, only the catalogue
+has_truth <- opt$truth != "0" && all(c("TRUE_GID", "HALO_MASS") %in% names(gal))
+if (has_truth) {
+  if (!"Z_COSMO" %in% names(gal)) gal[, Z_COSMO := Z]
+  # true halos from the parent catalogue (n_par: members among all targets)
+  halos <- gal[, .(M200B = HALO_MASS[1], z_halo = median(Z_COSMO), n_par = .N), by = TRUE_GID]
+  setnames(halos, "TRUE_GID", "halo_id")
+} else message("no truth columns: group catalogue only, no scoring")
 if (opt$sample != "parent") {
   if (!"OBS" %in% names(gal)) stop("sample=", opt$sample, " needs OBS (make_collisions.py)")
   if (opt$sample == "obs") {
@@ -134,9 +141,18 @@ wgal <- if (opt$weights == "1") pmin(1 / pmax(as.numeric(gal$P_SEL), 0.05), 20) 
 abs_mag <- gal$R_MAG_ABS + 5 * log10(H)   # M - 5 log h -> M for h = 0.6736
 
 # true ids: every galaxy keeps its halo id for the overlap; halos with one member are -1 for S_total
-true_gid <- as.integer(gal$TRUE_GID)
-halo_n_all <- tabulate(true_gid + 1L)
-cat_obj$mock_group_ids <- ifelse(halo_n_all[true_gid + 1L] >= 2L, true_gid, -1L)
+if (has_truth) {
+  true_gid <- as.integer(gal$TRUE_GID)
+  halo_n_all <- tabulate(true_gid + 1L)
+  cat_obj$mock_group_ids <- ifelse(halo_n_all[true_gid + 1L] >= 2L, true_gid, -1L)
+}
+
+# group catalogue without truth: observables of every group with >= 2 members
+group_catalogue <- function(group_ids, gt, gmass) {
+  g <- data.table(group_id = as.integer(gt$group_id), n = as.integer(gt$multiplicity),
+                  ra = gt$iter_ra, dec = gt$iter_dec, z_grp = gt$median_redshift)
+  merge(g, gmass, by = "group_id")
+}
 
 
 hmean <- function(a, b) ifelse(a + b > 0, 2 * a * b / (a + b), 0)
@@ -302,8 +318,11 @@ for (clip in clips) for (nu in nus) for (eta in etas) {
       cat_obj$group_ids <- ids
     }
     t_fof <- as.numeric(Sys.time() - t0, units = "secs")
-    s2 <- cat_obj$compare_to_mock(min_group_size = 2)
-    s5 <- cat_obj$compare_to_mock(min_group_size = 5)
+    s2 <- s5 <- NA
+    if (has_truth) {
+      s2 <- cat_obj$compare_to_mock(min_group_size = 2)
+      s5 <- cat_obj$compare_to_mock(min_group_size = 5)
+    }
     t1 <- Sys.time()
     gt <- cat_obj$calculate_group_table(abs_mag, rep(0, nrow(gal)))
     t_gt <- as.numeric(Sys.time() - t1, units = "secs")
@@ -316,10 +335,14 @@ for (clip in clips) for (nu in nus) for (eta in etas) {
         gt <- cat_obj$calculate_group_table(abs_mag, rep(0, nrow(gal)))
         gmass <- group_masses(gt)
       }
-      s2 <- cat_obj$compare_to_mock(min_group_size = 2)
-      s5 <- cat_obj$compare_to_mock(min_group_size = 5)
+      if (has_truth) {
+        s2 <- cat_obj$compare_to_mock(min_group_size = 2)
+        s5 <- cat_obj$compare_to_mock(min_group_size = 5)
+      }
     }
-    pm <- population_metrics(cat_obj$group_ids, gmass)
+    pm <- if (has_truth) population_metrics(cat_obj$group_ids, gmass) else
+      list(metrics = list(ngrp_N2 = nrow(gt), ngrp_N5 = sum(gt$multiplicity >= 5)),
+           groups = group_catalogue(cat_obj$group_ids, gt, gmass))
     t_pm <- as.numeric(Sys.time() - t1, units = "secs") - t_gt
     row <- c(list(b0 = b0, r0 = r0, nu = nu, llclip = clip, eta = eta,
                   dens = if (nzchar(opt$dens)) opt$dens else "none",
@@ -327,16 +350,18 @@ for (clip in clips) for (nu in nus) for (eta in etas) {
                   refine = if (nzchar(opt$refine)) paste(opt$refine, opt$refine_minlogm, opt$refine_iter) else "none",
                   t_fof = t_fof, t_grouptable = t_gt, t_metrics = t_pm,
                   S_tot_N2 = s2, S_tot_N5 = s5), pm$metrics)
-    message(sprintf(paste("b0=%.3f r0=%.1f nu=%.2f clip=%g  fof %.1fs table %.1fs metrics %.1fs  S2=%.3f S5=%.3f",
+    if (has_truth) message(sprintf(paste("b0=%.3f r0=%.1f nu=%.2f clip=%g  fof %.1fs table %.1fs metrics %.1fs  S2=%.3f S5=%.3f",
                           " N5,M13: puruniq=%.3f comp=%.3f compsel=%.3f fomsel=%.3f fombij=%.3f"),
                     b0, r0, nu, clip, t_fof, t_gt, t_pm, s2, s5, row$puruniq_N5_M13.0, row$comp_N5_M13.0,
-                    row$compsel_N5_M13.0, row$fomsel_N5_M13.0, row$fombij_N5_M13.0))
+                    row$compsel_N5_M13.0, row$fomsel_N5_M13.0, row$fombij_N5_M13.0)) else
+      message(sprintf("b0=%.3f r0=%.1f nu=%.2f  fof %.1fs table %.1fs: %d groups (N>=2), %d with N>=5",
+                      b0, r0, nu, t_fof, t_gt, nrow(gt), sum(gt$multiplicity >= 5)))
     rows[[length(rows) + 1]] <- as.data.table(row)
     fwrite(rbindlist(rows), paste0(opt$out, "_metrics.csv"))
     if (opt$tables == "1") {
       tag <- paste0(sprintf("b%.3f_r%.1f_nu%.2f", b0, r0, nu), if (eta != 0) sprintf("_eta%.2f", eta) else "")
       write_parquet(pm$groups, sprintf("%s_grouptable_%s.parquet", opt$out, tag))
-      write_parquet(pm$halos, sprintf("%s_halotable_%s.parquet", opt$out, tag))
+      if (has_truth) write_parquet(pm$halos, sprintf("%s_halotable_%s.parquet", opt$out, tag))
       ll <- cat_fof$linking_lengths(b0, r0, ll_scale = ll_scale)
       full <- function(x) { y <- rep(NA_real_, nrow(gal)); y[fsel] <- x; y }   # NA: not in the FoF
       write_parquet(data.frame(group_id = cat_obj$group_ids, row_idx = gal$ROW, z_used = gal$Z,
