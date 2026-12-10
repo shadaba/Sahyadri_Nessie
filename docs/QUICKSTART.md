@@ -75,6 +75,7 @@ The pipeline accepts parquet, csv or fits. Map your column names in `columns:` u
 | `Z_PHOT` | optional | photometric redshift |
 | `TRUE_GID` or `HALO_ID` (+`REPLICA`), `HALO_MASS` | mocks | true halo of each galaxy, M200b in Msun/h. These turn on the scoring. |
 | `Z_COSMO`, `CEN` | optional, mocks | cosmological redshift; central flag (diagnostics only) |
+| anything in `keep_columns` | optional | carried to the outputs (e.g. `TARGETID`) |
 
 Two more keys are needed for each catalogue:
 - `area_deg2`, the footprint area. It can be left out when `cut:` has both an `ra` and a `dec` box.
@@ -159,17 +160,123 @@ If none agrees, it keeps its photo-z. The columns written are:
 calibration starts from `validation/models/mass_calib_sahyadri_r3.json`. `ml.model` is `train`, a
 joblib from an earlier run, or `none`. `ml.cut` is the junk-score threshold (0.4).
 
-## 7. Outputs (in `workdir`)
+## 7. Outputs: catalogue format 1.0
 
-| file | content |
+The run step writes two files. A `.fits` extension in `output.groups` or `output.members` gives
+FITS; anything else gives parquet. Both files carry their metadata:
+- the format version, code version (git), creation date;
+- the full configuration, cosmology and footprint;
+- a unit and a description for every column. In parquet these are under the schema key `nessie`;
+  in FITS they are the column units and descriptions, plus header comments.
+
+Units:
+- masses: M200b in Msun/h;
+- distances: comoving Mpc/h;
+- magnitudes: M − 5 log10 h;
+- luminosities: log10(L / L(M_r − 5 log h = −20)).
+
+**Groups** (`output.groups`, default `workdir/groups_final.parquet`), one row per group with ≥ 2
+members:
+
+| column | unit | meaning |
+|---|---|---|
+| `group_id` | | identifier, as in the members file |
+| `n_mem`, `n_spec`, `n_eff` | | members; members with their own spectroscopic z; Σ 1/P_SEL over the latter |
+| `ra`, `dec`, `z` | deg | iterative centre (a member galaxy); median member redshift |
+| `logM_ml` | log10 Msun/h | **recommended mass** (ML, M200b) |
+| `p_good` | | junk score: probability that the group is the primary match of a halo of that mass |
+| `selected` | | `n_mem ≥ ml.nmin` and `logM_ml ≥ ml.logm` and `p_good ≥ ml.cut`: the validated sample |
+| `logM_e3` | log10 Msun/h | calibrated E3 mass (richness, luminosity, dynamics) |
+| `sigma_v` | km/s | rest-frame gapper velocity dispersion |
+| `r50`, `rsigma`, `r100` | Mpc/h | projected radii holding 50%, 68% and 100% of the members |
+| `logL_tot`, `logL_tot_w` | log10 L/L₋₂₀ | summed r-band luminosity; the same with 1/P_SEL weights |
+| `absmag_bcg`, `gap12` | mag | brightest member; gap between the two brightest |
+| `row_bcg`, `row_cen` | | row (members `row_idx`) of the brightest and of the centre member |
+| `bcg_<ID>` | | each `target.keep_columns` entry (e.g. `TARGETID`) of the brightest member |
+| `f_unobs`, `f_pzonly`, `pbar` | | members without their own z; of those, kept photo-z; mean P_SEL |
+| `delta_R`, `delta_ex_R` | | redshift-space overdensity in a sphere of R Mpc/h; `_ex` without the group's own members (§7a) |
+| `nexp_R`, `f_in_R` | | expected tracer count (shot noise ≈ 1/√nexp); fraction of the sphere inside the survey |
+| `true_halo_id`, `true_logM`, `true_primary` | | **mocks only**: majority halo, its log M200b, primary match |
+| `x_*` | | with `output.extended: true`, every internal feature (ML inputs, Nessie masses) |
+
+**Members** (`output.members`, default `workdir/members_final.parquet`), one row per target:
+
+| column | meaning |
 |---|---|
-| `groups_final.parquet` (or `output.groups`) | One row per group (≥ 2 members): `group_id`, `n`, `ra`, `dec`, `z_grp`, `M_sel` (E3 mass, Msun/h), `logM_ml`, `p_good`, `selected`, radii, `sigma_v`, luminosities and incompleteness features. |
-| `members_final.parquet` (or `output.members`) | One row per target: `row_idx` (row in `target_region.parquet`), `group_id` (−1 = ungrouped), `z_used`. |
-| `target_final_metrics.csv` | Mocks: population purity (`puruniq_*`), completeness (`compsel_*`, richness tolerance: a ≥3-member group recovers a ≥5-member halo), S_tot, for N ≥ 2, 3, 5 and log M ≥ 12.5, 13, 13.5. |
-| `target_scores.log` | Mocks: purity / completeness / harmonic mean with the E3 mass, the ML mass and the junk cut. |
-| `mass_calib.log`, `ml_train.log`, `*.log` | Diagnostics of each step. |
+| `row_idx` | row in `workdir/target_region.parquet` (the input catalogue after the cuts, same order) |
+| `group_id` | −1 = not in a group |
+| `<ID>` | each `target.keep_columns` entry, to join back to your catalogue |
+| `ra`, `dec`, `z_used` | position and the redshift used by the group finder |
+| `z_source` | 0 own spectroscopic z; 1 borrowed from a photo-z-consistent neighbour; 2 own photo-z |
+| `absmag_r`, `p_sel` | M_r − 5 log h; selection probability |
+| `rank`, `is_bcg`, `is_cen` | brightness rank in the group (0 brightest, −1 isolated); brightest member; centre member |
+| `delta_R`, … | with `environment.members: true`, the overdensity at each galaxy (`_ex`: without the galaxy itself) |
 
-The recommended group sample is `selected == True`: n ≥ 5, log M_ml ≥ 13 and p_good ≥ 0.4.
+To keep your own identifiers, list them under the target. They are carried through to both files:
+
+```yaml
+target:
+  keep_columns: [TARGETID]
+```
+
+Other files in `workdir`:
+- `target_final_metrics.csv` (mocks): population purity (`puruniq_*`) and completeness
+  (`compsel_*`) for N ≥ 2, 3, 5 and log M ≥ 12.5, 13, 13.5. The richness tolerance applies: a
+  group with ≥ 3 members can recover a halo with ≥ 5. S_tot is also given.
+- `target_scores.log` (mocks): purity, completeness and their harmonic mean with the E3 mass, the
+  ML mass and the junk cut.
+- `*.log`: diagnostics of each step.
+
+### 7a. Environment: redshift-space overdensity (`environment:`)
+
+For every group centre and each radius R:
+
+δ_R = N_w(< R) / N_exp(< R) − 1
+
+- The sphere is centred at (ra, dec, z) in redshift space: comoving coordinates from the observed
+  redshifts.
+- N_w is the weighted count of tracer galaxies inside it.
+- N_exp is the integral of the smoothed mean tracer density n̄(χ) over the part of the sphere
+  inside the survey. The angular footprint and the redshift limits are both included, so edges
+  are corrected exactly, and `f_in_R` reports how much of the sphere lies inside.
+- δ is NaN where `f_in_R < fmin`.
+
+```yaml
+environment:
+  radii: [2, 5, 10]       # Mpc/h; [] switches it off
+  tracer: observed        # observed: own spec-z, weight 1/P_SEL | all: every target at z_used | parent: mocks, true z
+  absmag_max: null        # e.g. -20.5 (M - 5 log h) with zmax for a volume-limited tracer
+  zmin: null
+  zmax: null
+  smooth_mpc: 30          # smoothing of nbar(chi) along the line of sight
+  nmc: 256                # Monte-Carlo points per sphere for N_exp and f_in
+  fmin: 0.5
+  cell_deg: 0.2           # footprint = (RA, sin Dec) cells occupied by the targets ...
+  randoms: null           # ... or by a randoms file (RA, DEC), better for masks with holes
+  box: null               # ... or an RA/Dec box {ra: [lo, hi], dec: [lo, hi]}
+  members: false          # true: also per galaxy in the members file
+```
+
+The default flux-limited tracer gives δ with zero mean at every redshift. Its shot noise grows with
+z (see `nexp_R`), and because the tracer luminosity changes with z, so does the bias. For
+comparisons across redshift, use a volume-limited tracer (`absmag_max` with `zmax`).
+
+Validation on the collided Sahyadri mock (K = 2, 91% observed), groups with ≥ 5 members. Each
+`observed` δ is compared with the complete-sample truth (`parent`) at the same centres:
+
+| R (Mpc/h) | rms Δlog(1+δ_ex), observed | rms, all targets at z_used | r (observed) |
+|---|---|---|---|
+| 2 | 0.098 dex | 0.112 dex | 0.966 |
+| 5 | 0.037 dex | 0.056 dex | 0.993 |
+| 10 | 0.016 dex | 0.042 dex | 0.998 |
+
+- The median offsets are below 0.005 dex.
+- At random points, ⟨1+δ⟩ is 1.00–1.02.
+- Using borrowed redshifts (`all`) is worse, so `observed` is the default.
+- In the most massive halos (> 10^14.5), δ_2 is low by about 10%. Cores lose more targets than
+  P_SEL predicts.
+- Reproduce with `python validation/env_check.py workdir/config_used.yaml workdir/target_region.parquet
+  GROUPS MEMBERS`.
 
 ## 8. What to expect (Sahyadri mocks, held out; N ≥ 5, M ≥ 10^13 Msun/h)
 
@@ -190,6 +297,8 @@ The pipeline wraps these scripts, which can also be run on their own:
 - `make_collisions.py`: selection, photo-z and borrowing.
 - `mass_calib.py`: mass calibration.
 - `ml_postprocess.py`: `train`, `apply` and `predict`.
+- `catalogue.py`, `environment.py`: the final catalogues and the overdensities (`env_check.py`
+  validates them on a mock).
 - `extract_region.py`: cut a region from a large cut-sky mock (AbacusSummit Mvir → M200b with
   `--halo-cutsky`).
 - `make_nz.py`: full-sky n(z) of a mock.

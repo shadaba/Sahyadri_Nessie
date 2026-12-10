@@ -56,3 +56,13 @@ mass:
 ml:
   model: train               # or a joblib from an earlier run, or none
   cut: 0.4
+
+environment:                 # redshift-space overdensity around each group (docs/QUICKSTART.md 7a)
+  radii: [2, 5, 10]          # Mpc/h; [] to switch off
+  tracer: observed           # observed (1/P_SEL weights) | all (z_used) | parent (true z, mocks)
+  # absmag_max: -20.5        # volume-limited tracer, with zmax
+  # zmax: 0.15
+  members: false             # true: also per galaxy in the members file
+
+output:
+  extended: false            # true: also every internal feature (x_*)

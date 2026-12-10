@@ -615,6 +615,71 @@ photo-z-guided, llnomatch=0.3              & 0.900 / 0.859 & 0.865 / 0.774 & 0.8
 
 \FloatBarrier
 %======================================================================
+\subsection{Output catalogue and environment}\label{sec:catalogue}
+The pipeline (\code{validation/pipeline.py}, one YAML config; \code{docs/QUICKSTART.md}) writes
+two files, format version 1.0, in parquet or FITS. Both carry the configuration, the code
+version, and units and descriptions for every column. The \emph{group file} has one row per
+group with $\ge2$ members:
+\begin{itemize}
+  \item richness: $n_\mathrm{mem}$, $n_\mathrm{spec}$, $n_\mathrm{eff}=\sum1/p$;
+  \item centre (an iterative-centre member) and median $z$;
+  \item masses: $\log M_\mathrm{ML}$ (recommended), $\log M_\mathrm{E3}$;
+  \item the junk score $p_\mathrm{good}$ and the flag \code{selected}, which marks the validated
+        sample;
+  \item properties: $\sigma_v$; radii in Mpc$/h$; luminosities; brightest-galaxy magnitude and
+        gap;
+  \item the rows of the brightest and centre members, and the user's IDs of the brightest member;
+  \item incompleteness fractions;
+  \item environment;
+  \item on mocks, the true halo, its mass and whether the group is its primary match.
+\end{itemize}
+The \emph{member file} has one row per target. It holds the group id (or $-1$), the user IDs, the
+redshift used and its source (own spec-$z$, borrowed, photo-$z$), the selection probability and
+the brightness rank. It also flags the brightest and centre members.
+
+\paragraph{Environment.} For every group centre and $R=2,5,10$\,Mpc$/h$ (configurable),
+$\delta_R=N_w(<R)/N_\mathrm{exp}(<R)-1$ in redshift space:
+\begin{itemize}
+  \item The sphere is centred on the group's (RA, Dec, $z$), in comoving coordinates from the
+        observed redshifts.
+  \item $N_w$ counts tracer galaxies with weights.
+  \item $N_\mathrm{exp}$ integrates the smoothed mean tracer density $\bar n(\chi)$ over the part
+        of the sphere inside the survey: the angular mask and the redshift limits. A fixed set of
+        256 Monte-Carlo points in the unit ball does the integral. This corrects edges exactly
+        and gives the covered fraction $f_\mathrm{in}$.
+  \item $\delta_\mathrm{ex}$ removes the group's own members.
+  \item $N_\mathrm{exp}$ is reported so that the shot noise can be judged.
+\end{itemize}
+The default tracer is the observed galaxies weighted by $1/p$. A volume-limited tracer
+(magnitude limit and $z_\mathrm{max}$) is an option, and per-galaxy values can be added to the
+member file.
+
+On the collided r4 mock ($K=2$) we compared, at the same centres, groups with $\ge5$ members
+against the complete-sample truth (all targets at their true redshift-space $z$):
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+$R$ (Mpc$/h$) & rms $\Delta\log(1+\delta_\mathrm{ex})$, observed $1/p$ & same, all targets at $z_\mathrm{used}$ & Pearson $r$ (observed)\\
+\midrule
+2  & 0.098 & 0.112 & 0.966\\
+5  & 0.037 & 0.056 & 0.993\\
+10 & 0.016 & 0.042 & 0.998\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item The median offsets are $<0.005$\,dex.
+  \item At random points in the survey, $\langle1+\delta\rangle=1.00$--$1.02$.
+  \item The borrowed redshifts that help the group finding \emph{hurt} the density field. The
+        observed, weighted tracer is therefore the default.
+  \item The physical trend is recovered. The median $\delta_{\mathrm{ex},10}$ rises from 0.6 to
+        2.1 between $\log M=12.5$ and 15.
+  \item In haloes above $10^{14.5}$, $\delta_2$ is about 10\% low: their cores lose more targets
+        than $p$ predicts.
+\end{itemize}
+
 \section{Code changes}\label{sec:speed}
 The \code{fof} crate (0.1.16, MIT) is vendored in \code{src/rust/vendor/fof}; every change is
 listed in its \code{PATCHES.md}.
@@ -655,7 +720,8 @@ package or a file on the original author's machine).
 \code{plot\_results.py}, \code{diag\_halo\_extent.py}, \code{install\_cluster.sh},
 \code{diag\_clusters.py}, \code{mass\_calib.py}, \code{plot\_mass\_calib.py},
 \code{diag\_failures.py}, \code{group\_classifier.py}, \code{ml\_postprocess.py},
-\code{make\_collisions.py}.
+\code{make\_collisions.py}, \code{pipeline.py}, \code{catalogue.py}, \code{environment.py},
+\code{env\_check.py}.
 More \code{run\_nessie.R} options: \code{dens=R,L}, \code{eta=}; for collisions \code{sample=}, \code{comp=},
 \code{weights=}, \code{attach=}, \code{llunobs=}.
 New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine=fR,fv},

@@ -150,7 +150,7 @@ if (has_truth) {
 # group catalogue without truth: observables of every group with >= 2 members
 group_catalogue <- function(group_ids, gt, gmass) {
   g <- data.table(group_id = as.integer(gt$group_id), n = as.integer(gt$multiplicity),
-                  ra = gt$iter_ra, dec = gt$iter_dec, z_grp = gt$median_redshift)
+                  z_grp = gt$median_redshift)
   merge(g, gmass, by = "group_id")
 }
 
@@ -178,7 +178,8 @@ group_masses <- function(gt) {
     gt$total_absolute_mag <- -2.5 * log10(ws$lw[m])
     gt$multiplicity <- ws$nw[m]
   }
-  data.table(n_sel = round(as.numeric(gt$multiplicity)),group_id = as.integer(gt$group_id), M_est = gt$estimated_mass * H,
+  data.table(n_sel = round(as.numeric(gt$multiplicity)),group_id = as.integer(gt$group_id),
+             ra = gt$iter_ra, dec = gt$iter_dec, M_est = gt$estimated_mass * H,
              M_raw = gt$mass_proxy * H, M_vd = gt$vd_corrected_mass * H,
              r50 = gt$r50, r100 = gt$r100, rsigma = gt$rsigma,
              sigma_v = gt$velocity_dispersion_gap, tot_absmag = gt$total_absolute_mag,

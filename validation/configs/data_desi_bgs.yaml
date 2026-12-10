@@ -17,6 +17,7 @@ target:
     OBS: HAS_SPEC                        # 1 / 0
     P_SEL: PROB_OBS
     Z_PHOT: Z_PHOT_MEDIAN
+  keep_columns: [TARGETID]               # carried to the output catalogues (join key)
   absmag_convention: M                   # M (h = cosmology.h) or M-5logh
   incompleteness: columns                # read OBS, P_SEL, Z_PHOT from the file
   area_deg2: 1000.0                      # footprint area of this catalogue
@@ -42,6 +43,12 @@ grouping:
   sample: nnz
   zfill: Z_PZNN
 
+environment:                             # redshift-space overdensity around each group
+  radii: [2, 5, 10]                      # Mpc/h
+  tracer: observed                       # own spec-z, weighted by 1/P_SEL
+  # randoms: bgs_randoms.parquet         # RA/DEC randoms for the footprint (recommended for data)
+  # members: true                        # also per galaxy
+
 output:
-  groups: runs/bgs_data/bgs_groups.parquet     # one row per group, with logM_ml, p_good, selected
+  groups: runs/bgs_data/bgs_groups.fits        # one row per group (.fits or .parquet), format 1.0
   members: runs/bgs_data/bgs_members.parquet   # one row per target: group_id, row_idx, z_used

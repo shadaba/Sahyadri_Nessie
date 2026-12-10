@@ -139,69 +139,74 @@ def gbc():
                                           l2_regularization=1.0, random_state=0)
 
 
-if sys.argv[1] == "train":
-    region, prefix, model = sys.argv[2:5]
-    target = sys.argv[5] if len(sys.argv) > 5 else "dominant"
-    G, _ = load(region, prefix)
-    feat = FEAT + (FEAT_P if "pbar" in G else []) + (["f_pzonly"] if "f_pzonly" in G else [])
-    tr = G[(G.n >= 2) & (G.z_grp < ZMAX) & (G.uniq if target == "uniq" else True)]
-    reg = gbr().fit(tr[feat], tr.ltrue)
-    # out-of-fold masses for every group, to train the classifier on realistic mass errors
-    oof = np.full(len(G), np.nan)
-    use = (G.n >= 2).values
-    idx = np.flatnonzero(use)
-    for a, b in KFold(5, shuffle=True, random_state=0).split(idx):
-        ia, ib = idx[a], idx[b]
-        fit_rows = G.iloc[ia]
-        if target == "uniq":
-            fit_rows = fit_rows[fit_rows.uniq]
-        oof[ib] = gbr().fit(fit_rows[feat], fit_rows.ltrue).predict(G.iloc[ib][feat])
-    G["lml"] = oof
-    sel = (G.n >= 5) & (G.z_grp < ZMAX) & (G.lml >= 13)
-    good = G.uniq & (G.M_best >= 10**12.5)
-    Xc = G[sel][feat].assign(lml=G.lml[sel])
-    clf = gbc().fit(Xc, good[sel])
-    joblib.dump({"reg": reg, "clf": clf, "target": target, "feat": feat}, model)
-    print(f"trained on {prefix}: {len(tr)} groups for mass ({target}), {sel.sum()} for the classifier "
-          f"(good fraction {good[sel].mean():.3f})")
-elif sys.argv[1] == "predict":
-    mdl = joblib.load(sys.argv[2])
-    region, prefix, out = sys.argv[3:6]
-    cut = float(sys.argv[6]) if len(sys.argv) > 6 else 0.4
-    nmin = int(sys.argv[7]) if len(sys.argv) > 7 else 5
-    logm = float(sys.argv[8]) if len(sys.argv) > 8 else 13.0
-    G, _ = load(region, prefix)
-    feat = mdl.get("feat", FEAT)
-    missing = [f for f in feat if f not in G]
-    if missing:
-        sys.exit(f"features {missing} missing: the catalogue must carry the same incompleteness "
-                 f"columns as the training mocks")
-    G["logM_ml"] = mdl["reg"].predict(G[feat])
-    G["p_good"] = mdl["clf"].predict_proba(G[feat].assign(lml=G.logM_ml))[:, 1]
-    G["selected"] = (G.n >= nmin) & (G.logM_ml >= logm) & (G.p_good >= cut)
-    G.drop(columns=[c for c in ("ltrue",) if c in G]).to_parquet(out)
-    print(f"{len(G)} groups -> {out}; selected (n >= {nmin}, log M_ml >= {logm}, p_good >= {cut}): "
-          f"{int(G.selected.sum())}")
-else:
-    mdl = joblib.load(sys.argv[2])
-    cut = float(sys.argv[4]) if len(sys.argv) > 4 else 0.4
-    suffix = sys.argv[5] if len(sys.argv) > 5 else ""
-    for spec in sys.argv[3].split(","):
-        region, prefix = spec.split(":")
-        G, Hh = load(region, prefix)
+def main():
+    if sys.argv[1] == "train":
+        region, prefix, model = sys.argv[2:5]
+        target = sys.argv[5] if len(sys.argv) > 5 else "dominant"
+        G, _ = load(region, prefix)
+        feat = FEAT + (FEAT_P if "pbar" in G else []) + (["f_pzonly"] if "f_pzonly" in G else [])
+        tr = G[(G.n >= 2) & (G.z_grp < ZMAX) & (G.uniq if target == "uniq" else True)]
+        reg = gbr().fit(tr[feat], tr.ltrue)
+        # out-of-fold masses for every group, to train the classifier on realistic mass errors
+        oof = np.full(len(G), np.nan)
+        use = (G.n >= 2).values
+        idx = np.flatnonzero(use)
+        for a, b in KFold(5, shuffle=True, random_state=0).split(idx):
+            ia, ib = idx[a], idx[b]
+            fit_rows = G.iloc[ia]
+            if target == "uniq":
+                fit_rows = fit_rows[fit_rows.uniq]
+            oof[ib] = gbr().fit(fit_rows[feat], fit_rows.ltrue).predict(G.iloc[ib][feat])
+        G["lml"] = oof
+        sel = (G.n >= 5) & (G.z_grp < ZMAX) & (G.lml >= 13)
+        good = G.uniq & (G.M_best >= 10**12.5)
+        Xc = G[sel][feat].assign(lml=G.lml[sel])
+        clf = gbc().fit(Xc, good[sel])
+        joblib.dump({"reg": reg, "clf": clf, "target": target, "feat": feat}, model)
+        print(f"trained on {prefix}: {len(tr)} groups for mass ({target}), {sel.sum()} for the classifier "
+              f"(good fraction {good[sel].mean():.3f})")
+    elif sys.argv[1] == "predict":
+        mdl = joblib.load(sys.argv[2])
+        region, prefix, out = sys.argv[3:6]
+        cut = float(sys.argv[6]) if len(sys.argv) > 6 else 0.4
+        nmin = int(sys.argv[7]) if len(sys.argv) > 7 else 5
+        logm = float(sys.argv[8]) if len(sys.argv) > 8 else 13.0
+        G, _ = load(region, prefix)
         feat = mdl.get("feat", FEAT)
-        lml = mdl["reg"].predict(G[feat])
-        p = mdl["clf"].predict_proba(G[feat].assign(lml=lml))[:, 1]
-        u = G.uniq & (G.n >= 3) & (G.z_grp < ZMAX)
-        print(f"\n{prefix}  (mass target {mdl['target']})")
-        print(f"  scatter on primary matches, N>=3: E3 {np.std(G.lmsel[u] - G.ltrue[u]):.3f}  "
-              f"ML {np.std(lml[u] - G.ltrue[u]):.3f} dex;  bias ML {np.mean(lml[u] - G.ltrue[u]):+.3f}")
-        print("  setting                      N5_M13              N3_M13              N5_M13.5")
-        rows = [("E3 mass", G.lmsel.values, None), ("ML mass", lml, None)]
-        rows += [(f"ML mass + junk cut {c}", lml, p >= c) for c in sorted({0.3, cut, 0.5, 0.6})]
-        for name, lmass, keep in rows:
-            r = [population(G, Hh, lmass, keep, nm, l) for nm, l in [(5, 13), (3, 13), (5, 13.5)]]
-            print(f"  {name:26s} " + "  ".join(f"{a:.3f}/{b:.3f}/{c:.3f}" for a, b, c in r))
-        if suffix:
-            pd.DataFrame({"group_id": G.group_id, "M_ml": 10**lml, "p_good": p}).to_parquet(
-                f"{prefix}_ml_{suffix}.parquet")
+        missing = [f for f in feat if f not in G]
+        if missing:
+            sys.exit(f"features {missing} missing: the catalogue must carry the same incompleteness "
+                     f"columns as the training mocks")
+        G["logM_ml"] = mdl["reg"].predict(G[feat])
+        G["p_good"] = mdl["clf"].predict_proba(G[feat].assign(lml=G.logM_ml))[:, 1]
+        G["selected"] = (G.n >= nmin) & (G.logM_ml >= logm) & (G.p_good >= cut)
+        G.drop(columns=[c for c in ("ltrue",) if c in G]).to_parquet(out)
+        print(f"{len(G)} groups -> {out}; selected (n >= {nmin}, log M_ml >= {logm}, p_good >= {cut}): "
+              f"{int(G.selected.sum())}")
+    else:
+        mdl = joblib.load(sys.argv[2])
+        cut = float(sys.argv[4]) if len(sys.argv) > 4 else 0.4
+        suffix = sys.argv[5] if len(sys.argv) > 5 else ""
+        for spec in sys.argv[3].split(","):
+            region, prefix = spec.split(":")
+            G, Hh = load(region, prefix)
+            feat = mdl.get("feat", FEAT)
+            lml = mdl["reg"].predict(G[feat])
+            p = mdl["clf"].predict_proba(G[feat].assign(lml=lml))[:, 1]
+            u = G.uniq & (G.n >= 3) & (G.z_grp < ZMAX)
+            print(f"\n{prefix}  (mass target {mdl['target']})")
+            print(f"  scatter on primary matches, N>=3: E3 {np.std(G.lmsel[u] - G.ltrue[u]):.3f}  "
+                  f"ML {np.std(lml[u] - G.ltrue[u]):.3f} dex;  bias ML {np.mean(lml[u] - G.ltrue[u]):+.3f}")
+            print("  setting                      N5_M13              N3_M13              N5_M13.5")
+            rows = [("E3 mass", G.lmsel.values, None), ("ML mass", lml, None)]
+            rows += [(f"ML mass + junk cut {c}", lml, p >= c) for c in sorted({0.3, cut, 0.5, 0.6})]
+            for name, lmass, keep in rows:
+                r = [population(G, Hh, lmass, keep, nm, l) for nm, l in [(5, 13), (3, 13), (5, 13.5)]]
+                print(f"  {name:26s} " + "  ".join(f"{a:.3f}/{b:.3f}/{c:.3f}" for a, b, c in r))
+            if suffix:
+                pd.DataFrame({"group_id": G.group_id, "M_ml": 10**lml, "p_good": p}).to_parquet(
+                    f"{prefix}_ml_{suffix}.parquet")
+
+
+if __name__ == "__main__":
+    main()

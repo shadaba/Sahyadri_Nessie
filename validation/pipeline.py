@@ -10,9 +10,11 @@ Steps (all by default, in this order):
              the E3 coefficients on them (mass_calib.py)
   train      (ml.model: train) group the training mocks with the calibrated mass and train the ML
              mass and junk classifier (ml_postprocess.py)
-  run        group the target catalogue. With truth: population purity / completeness (metrics
-             csv) and the ML scores. Without truth: the final group catalogue
-             (output.groups) and the galaxy -> group membership (output.members)
+  run        group the target catalogue (with truth also the population purity / completeness
+             and the ML scores) and write the final catalogues (catalogue.py, format 1.0): one row
+             per group (output.groups) with masses, ML junk score, properties and the
+             redshift-space overdensity at environment.radii, and one row per target
+             (output.members) with its group, the redshift used and where it came from
 
 Everything lands in `workdir`; see docs/QUICKSTART.md and validation/configs/*.yaml.
 """
@@ -55,7 +57,12 @@ DEFAULTS = {
     },
     "mass": {"coef": "calibrate", "start": os.path.join(HERE, "models", "mass_calib_sahyadri_r3.json")},
     "ml": {"model": "train", "cut": 0.4, "nmin": 5, "logm": 13.0},
-    "output": {},
+    "environment": {   # redshift-space overdensity around groups (catalogue.py, environment.py)
+        "radii": [2, 5, 10], "tracer": "observed", "absmag_max": None, "zmin": None, "zmax": None,
+        "smooth_mpc": 30, "nmc": 256, "fmin": 0.5, "cell_deg": 0.2, "box": None, "randoms": None,
+        "members": False,
+    },
+    "output": {"extended": False},
 }
 
 STD = ["RA", "DEC", "Z", "R_MAG_ABS", "Z_COSMO", "TRUE_GID", "HALO_MASS", "HALO_ID", "REPLICA", "CEN",
@@ -106,7 +113,7 @@ def prepare(name, c, cfg, seed, dry):
     for std, src in (c.get("columns") or {}).items():          # standard name: file column
         if src in t.column_names and src != std:
             t = t.rename_columns([std if n == src else n for n in t.column_names])
-    keep = [n for n in STD if n in t.column_names]
+    keep = [n for n in STD + list(c.get("keep_columns") or []) if n in t.column_names]
     t = t.select(keep)
     for n in ("RA", "DEC", "Z", "R_MAG_ABS"):
         if n not in t.column_names:
@@ -262,18 +269,19 @@ def main():
         region, nz = prepared["target"]
         pre = group(cfg, "target", region, nz, coef, "final", dry)
         truth = dry or json.loads(pq.read_schema(region).metadata[b"region"])["truth"]
+        mlg = None
         if model and model != "none":
             if truth:
                 sh([cfg["python"], os.path.join(HERE, "ml_postprocess.py"), "apply", model,
                     f"{region}:{pre}", str(cfg["ml"]["cut"]), "final"], dry, log=f"{wd}/target_scores.log")
-            gout = cfg["output"].get("groups", f"{wd}/groups_final.parquet")
-            sh([cfg["python"], os.path.join(HERE, "ml_postprocess.py"), "predict", model, region, pre, gout,
+            mlg = f"{pre}_mlgroups.parquet"
+            sh([cfg["python"], os.path.join(HERE, "ml_postprocess.py"), "predict", model, region, pre, mlg,
                 str(cfg["ml"]["cut"]), str(cfg["ml"]["nmin"]), str(cfg["ml"]["logm"])], dry)
-        if not dry:
-            mem = cfg["output"].get("members", f"{wd}/members_final.parquet")
-            gm = pq.read_table(glob.glob(pre + "_groups_*.parquet")[0], columns=["group_id", "row_idx", "z_used"])
-            pq.write_table(gm, mem)
-            print(f"members -> {mem} (row_idx = row in {region}; group_id -1 = not grouped)")
+        if dry:
+            print(f"catalogue: {pre} -> {cfg['output'].get('groups')}, {cfg['output'].get('members')}")
+        else:
+            import catalogue
+            catalogue.finalize(cfg, region, pre, mlg)
             if truth:
                 print(f"population metrics -> {pre}_metrics.csv")
 
