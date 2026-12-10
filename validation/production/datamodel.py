@@ -16,6 +16,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 R = sys.argv[1].rstrip("/")
+CODE = sys.argv[2] if len(sys.argv) > 2 else None    # git commit of the code that made the release
 VERSION = os.path.basename(R)
 
 files = sorted(glob.glob(f"{R}/*/*/*_groups.parquet"))
@@ -23,11 +24,28 @@ if not files:
     sys.exit(f"no catalogues under {R}")
 
 
+# descriptions supplied here for columns whose stored description is missing or superseded
+FIX = {
+    "SOURCE_ROW": "row of this galaxy in the source cut-sky parquet (join key to the original mock)",
+    "bcg_SOURCE_ROW": "SOURCE_ROW of the brightest member (join key to the source cut-sky)",
+}
+for _R in ("10",):
+    FIX[f"delta_bc_{_R}"] = (f"delta_{_R} corrected to the tracer bias at z = 0.1: delta_{_R} b(0.1) / b(z), with "
+                             f"b(z)/b(0.1) = [Var(delta_{_R}) - shot] / [Cov(delta_{_R}, delta_vl_{_R}) - shot] at "
+                             "random points, isotonic in z (metadata environment_info.bias)")
+    FIX[f"delta_ex_bc_{_R}"] = f"delta_ex_{_R} with the same bias correction"
+
+
 def info(path):
     s = pq.read_schema(path)
     md = json.loads(s.metadata[b"nessie"])
-    cols = [(f.name, str(f.type), md["columns"].get(f.name, {}).get("unit", ""),
-             md["columns"].get(f.name, {}).get("description", "")) for f in s]
+    cols = []
+    for f in s:
+        c = md["columns"].get(f.name, {})
+        d = FIX.get(f.name) or c.get("description", "")
+        if f.name in FIX and "(tracer:" in c.get("description", ""):
+            d += " (tracer:" + c["description"].split("(tracer:")[1]
+        cols.append((f.name, str(f.type), c.get("unit", ""), d))
     return md, cols
 
 
@@ -52,7 +70,7 @@ L = []
 w = L.append
 w(f"# Nessie group catalogues {VERSION}: Sahyadri and AbacusSummit BGS mocks\n")
 w(f"Generated {datetime.date.today().isoformat()} by `validation/production/datamodel.py` from the files. "
-  f"Code version: `{md.get('code_version', 'unknown')}`. Catalogue format: {md.get('format_version')}.\n")
+  f"Code version: `{CODE or md.get('code_version', 'unknown')}` (branch sahyadri-validation). Catalogue format: {md.get('format_version')}.\n")
 w("## 1. Contents\n")
 w("Friends-of-friends group catalogues from this Nessie fork (calibrated set-up of the validation notes) "
   "for complete BGS cut-sky mocks: every galaxy has its own redshift (no targeting incompleteness). "
@@ -167,11 +185,14 @@ w("- Complete mocks: real BGS targeting incompleteness (fibre assignment) is not
 w("- The FoF parameters were tuned at z < 0.25; at higher z the groups are poorer (brighter galaxies only).")
 w("- AbacusSummit uses the Sahyadri cosmology for distances; its luminosity-based mass scale differs by "
   "~0.1 dex from Sahyadri, hence the family-specific training.")
+w("- Satellite model: `satparticles` (satellites placed on dark-matter particles) gives slightly lower scores than "
+  "`satnfw` (satellites drawn from a truncated NFW profile), most at z > 0.3; compare the two variants in §7 to judge the "
+  "sensitivity to the satellite phase-space distribution.")
 w("- Environment: flux-limited δ changes bias with z (small here, see §7a of the quick start); "
   "use `pct_R` or `delta_vl_10` across redshift.")
 open(f"{R}/DATAMODEL.md", "w").write("\n".join(L) + "\n")
 
-J = {"version": VERSION, "format_version": md.get("format_version"), "code_version": md.get("code_version"),
+J = {"version": VERSION, "format_version": md.get("format_version"), "code_version": CODE or md.get("code_version"),
      "cosmology": md["cosmology"],
      "files": {"groups": [dict(name=n, type=t, unit=u, description=d) for n, t, u, d in ref["gcols"]],
                "members": [dict(name=n, type=t, unit=u, description=d) for n, t, u, d in ref["mcols"]]},

@@ -78,7 +78,8 @@ ENV_DESC = {
     "pct": ("", "percentile (0-100) of delta_ex_{R} among tracer galaxies at the same redshift "
                 "(their own group excluded, weighted 1/P_SEL)"),
     "delta_bc": ("", "delta_{R} corrected to the tracer bias at z = {zref}: delta_{R} b({zref}) / b(z), "
-                     "b(z) measured from the variance of delta_{R} (metadata environment_info.bias)"),
+                     "b(z)/b({zref}) = [Var(delta_{R}) - shot] / [Cov(delta_{R}, delta_vl_{R}) - shot] at random points, "
+                     "isotonic in z (metadata environment_info.bias)"),
     "delta_ex_bc": ("", "delta_ex_{R} with the same bias correction"),
     "delta_vl": ("", "as delta_{R} from the volume-limited reference tracer only (M_r - 5 log h < "
                      "environment_info.bias_ref.absmag_max, complete at all z): redshift-independent bias"),
