@@ -69,7 +69,7 @@ DEFAULTS = {
 }
 
 STD = ["RA", "DEC", "Z", "R_MAG_ABS", "Z_COSMO", "TRUE_GID", "HALO_MASS", "HALO_ID", "REPLICA", "CEN",
-       "OBS", "P_SEL", "Z_PHOT", "R_MAG_APP"]
+       "OBS", "P_SEL", "Z_PHOT", "R_MAG_APP", "SOURCE_ROW"]
 
 
 def merge(a, b):
@@ -230,6 +230,7 @@ def main():
     steps, dry = a.steps.split(","), a.dry_run
     wd = cfg["workdir"]
     os.makedirs(wd, exist_ok=True)
+    os.environ["NESSIE_ZMAX"] = str(cfg["grouping"]["zeval"])     # ML training / scoring range
     yaml.safe_dump(cfg, open(f"{wd}/config_used.yaml", "w"), sort_keys=False)
 
     target = cfg["target"]

@@ -1,7 +1,8 @@
 """Cut a sky region and redshift range out of a Sahyadri or AbacusSummit BGS cut-sky mock.
 
 Writes a small parquet with the columns Nessie and the validation need, plus
-a unique true-group id built from (HALO_ID, REPLICA).
+a unique true-group id built from (HALO_ID, REPLICA) and SOURCE_ROW, the row in the input file.
+Full sky: --ra 0 360 --dec -90 90.
 
 Usage:
   python extract_region.py IN.parquet OUT.parquet --ra 100 140 --dec -15 15 --zmax 0.25
@@ -77,8 +78,12 @@ def main():
     pf = pq.ParquetFile(a.infile)
     cols = [c for c in COLS if c in pf.schema_arrow.names]
     parts = []
+    off = 0
     for rg in range(pf.metadata.num_row_groups):
         t = pf.read_row_group(rg, columns=cols)
+        # row in the input file, to join the outputs back to the original mock
+        t = t.append_column("SOURCE_ROW", pa.array(np.arange(off, off + t.num_rows, dtype=np.int64)))
+        off += t.num_rows
         m = pc.and_(
             pc.and_(pc.greater_equal(t["RA"], a.ra[0]), pc.less(t["RA"], a.ra[1])),
             pc.and_(pc.greater_equal(t["DEC"], a.dec[0]), pc.less(t["DEC"], a.dec[1])))

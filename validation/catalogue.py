@@ -57,10 +57,19 @@ GROUP_COLS = {
     "pbar": ("pbar", "", "mean selection probability of the members"),
 }
 TRUTH_COLS = {   # mocks only
-    "true_halo_id": ("best_halo", "", "MOCK: halo contributing most members"),
+    "true_halo_id": (None, "", "MOCK: HALO_ID of the halo contributing most members (with true_replica)"),
+    "true_replica": (None, "", "MOCK: REPLICA of that halo (box replica in the cut-sky)"),
     "true_logM": (None, "log10 Msun/h", "MOCK: log10 M200b of that halo"),
     "true_primary": ("uniq", "", "MOCK: group is the primary match of that halo and holds >= 50% of its members"),
 }
+MEMBER_TRUTH = {  # mocks only: name: (region column, unit, description)
+    "true_halo_id": ("HALO_ID", "", "MOCK: HALO_ID of the galaxy's host halo"),
+    "true_replica": ("REPLICA", "", "MOCK: REPLICA of the host halo"),
+    "true_logM": ("HALO_MASS", "log10 Msun/h", "MOCK: log10 M200b of the host halo"),
+    "true_central": ("CEN", "", "MOCK: central galaxy of its host"),
+    "z_cosmo": ("Z_COSMO", "", "MOCK: cosmological redshift (no peculiar velocity)"),
+}
+SCORE_ZBINS = [(0.0, 0.1), (0.1, 0.2), (0.2, 0.3), (0.3, 0.4)]
 ENV_DESC = {
     "delta": ("", "galaxy overdensity in the {A}"),
     "delta_ex": ("", "as delta_{R} without the group's own members"),
@@ -137,10 +146,41 @@ def environment_block(cfg, gal, label, centres):
     return out, units, desc, info
 
 
+def score(F, G, prefix, cfg):
+    """MOCKS: population purity / completeness of the final catalogue per redshift bin, for the
+    validated sample (selected: ML mass and junk cut) and the ML mass alone (richness tolerance:
+    a group with >= 3 members recovers a halo with >= 5)"""
+    import ml_postprocess as mp
+    Hh = pd.read_parquet(glob.glob(prefix + "_halotable_*.parquet")[0])
+    Hh["n_par"] = (Hh.n_par if "n_par" in Hh else Hh.n).fillna(0)
+    lml = F.logM_ml.values
+    keep = (F.p_good >= cfg["ml"]["cut"]).values
+    rows = []
+    zall = (0.0, max(b for _, b in SCORE_ZBINS))
+    for z0, z1 in SCORE_ZBINS + [zall]:
+        for nmin, lm in ((5, 13.0), (5, 13.5), (3, 13.0)):
+            for name, k in (("ml+junk", keep), ("ml", None)):
+                p, c, f = mp.population(G, Hh, lml, k, nmin, lm, (z0, z1))
+                ng = int(((G.n >= nmin) & (G.z_grp >= z0) & (G.z_grp < z1) & (lml >= lm) &
+                          ((k if k is not None else True) | (lml < lm))).sum())
+                nh = int(((Hh.M200B >= 10 ** lm) & (Hh.n_par >= nmin) & (Hh.z_halo >= z0) & (Hh.z_halo < z1)).sum())
+                rows.append(dict(z_lo=z0, z_hi=z1, nmin=nmin, logm=lm, mass=name, purity=round(p, 4),
+                                 completeness=round(c, 4), harmonic=round(f, 4), n_groups=ng, n_halos=nh))
+    S = pd.DataFrame(rows)
+    out = os.path.join(os.path.dirname(cfg["output"].get("groups") or cfg["workdir"] + "/x"), "scores_by_z.csv")
+    S.to_csv(out, index=False)
+    v = S[(S.nmin == 5) & (S.logm == 13.0) & (S.mass == "ml+junk")]
+    print("scores (N >= 5, M >= 1e13, ML + junk cut): " + "  ".join(
+        f"z {r.z_lo:.1f}-{r.z_hi:.1f}: {r.purity:.3f}/{r.completeness:.3f}" for r in v.itertuples()) + f" -> {out}")
+    return S.to_dict(orient="records")
+
+
 def finalize(cfg, region, prefix, ml_groups=None):
     import ml_postprocess
     out_g = cfg["output"].get("groups") or f"{cfg['workdir']}/groups_final.parquet"
     out_m = cfg["output"].get("members") or f"{cfg['workdir']}/members_final.parquet"
+    for f in (out_g, out_m):
+        os.makedirs(os.path.dirname(os.path.abspath(f)), exist_ok=True)
     rmeta = json.loads(pq.read_schema(region).metadata[b"region"])
     h = cfg["cosmology"]["h"]
 
@@ -154,7 +194,9 @@ def finalize(cfg, region, prefix, ml_groups=None):
     grp = pq.read_table(glob.glob(prefix + "_groups_*.parquet")[0], columns=["group_id", "row_idx", "z_used"]).to_pandas()
     names = pq.read_schema(region).names
     keep = [c for c in cfg["target"].get("keep_columns") or [] if c in names]
-    rc = ["RA", "DEC", "Z", "R_MAG_ABS"] + [c for c in ("OBS", "P_SEL", "PZ_MATCH") if c in names] + keep
+    truth = "TRUE_GID" in names and "HALO_MASS" in names
+    tcols = [c for c in ("TRUE_GID", "HALO_ID", "REPLICA", "HALO_MASS", "CEN", "Z_COSMO") if c in names] if truth else []
+    rc = ["RA", "DEC", "Z", "R_MAG_ABS"] + [c for c in ("OBS", "P_SEL", "PZ_MATCH") if c in names] + keep + tcols
     gal = pq.read_table(region, columns=list(dict.fromkeys(rc))).to_pandas()
     M = gal.iloc[grp.row_idx.values].reset_index(drop=True)
     M["row_idx"], M["group_id"], M["z_used"] = grp.row_idx.values, grp.group_id.values, grp.z_used.values
@@ -198,10 +240,21 @@ def finalize(cfg, region, prefix, ml_groups=None):
         if name in ("r50", "rsigma", "r100"):
             v = v * h                                 # Nessie radii are in Mpc
         F[name], units[name], desc[name] = v, unit, d
-    if "M_best" in G:
+    if "M_best" in G and truth:
+        # best_halo is TRUE_GID: map it to the mock's own (HALO_ID, REPLICA)
+        hmap = gal.groupby("TRUE_GID").first()
         for name, (src_c, unit, d) in TRUTH_COLS.items():
-            F[name] = np.log10(G.M_best.values) if name == "true_logM" else G[src_c].values
-            units[name], desc[name] = unit, d
+            if name == "true_logM":
+                v = np.log10(G.M_best.values)
+            elif name == "true_halo_id":
+                v = hmap["HALO_ID"].reindex(G.best_halo).values if "HALO_ID" in hmap else G.best_halo.values
+            elif name == "true_replica":
+                if "REPLICA" not in hmap:
+                    continue
+                v = hmap["REPLICA"].reindex(G.best_halo).values
+            else:
+                v = G[src_c].values
+            F[name], units[name], desc[name] = v, unit, d
     for c in keep:                                   # user IDs of the brightest member
         F[f"bcg_{c}"] = M[M.is_bcg].set_index("group_id")[c].reindex(G.group_id).values
         units[f"bcg_{c}"], desc[f"bcg_{c}"] = "", f"{c} of the brightest member"
@@ -235,6 +288,11 @@ def finalize(cfg, region, prefix, ml_groups=None):
     if "P_SEL" in M:
         Mout["p_sel"] = M.P_SEL.values
     Mout["rank"], Mout["is_bcg"], Mout["is_cen"] = M["rank"].values, M.is_bcg.values, M.is_cen.values
+    for name, (src_c, unit, d) in MEMBER_TRUTH.items():
+        if src_c in M:
+            v = M[src_c].values
+            Mout[name] = np.log10(v) if src_c == "HALO_MASS" else v
+            munits[name], mdesc[name] = unit, d
     if env and e.get("members"):
         # per galaxy, at its z_used; delta_ex excludes its group (the galaxy itself if isolated)
         menv, mu, md, _ = environment_block(cfg, gal_e, lab, (M.RA.values, M.DEC.values, M.z_used.values,
@@ -249,7 +307,12 @@ def finalize(cfg, region, prefix, ml_groups=None):
             "code_version": git_version(), "region": rmeta, "cosmology": cfg["cosmology"],
             "units": "masses Msun/h (M200b); distances comoving Mpc/h; magnitudes M - 5 log10 h",
             "grouping": cfg["grouping"], "ml": cfg["ml"], "environment": e, "environment_info": einfo,
-            "incompleteness": cfg.get("incompleteness")}
+            "incompleteness": cfg.get("incompleteness"), "release": cfg.get("release")}
+    import yaml
+    yaml.safe_dump(cfg, open(os.path.join(os.path.dirname(os.path.abspath(out_g)), "config_used.yaml"), "w"),
+                   sort_keys=False)
+    if truth and "selected" in F and glob.glob(prefix + "_halotable_*.parquet"):
+        meta["scores"] = score(F, G, prefix, cfg)
     write(F, out_g, meta, units, desc)
     write(Mout, out_m, meta, munits, mdesc)
     print(f"groups ({len(F)}, {int(F.selected.sum()) if 'selected' in F else 0} selected, "

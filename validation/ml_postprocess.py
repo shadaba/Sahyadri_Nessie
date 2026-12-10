@@ -32,6 +32,7 @@ members recovers a halo with >= 5): for the E3 mass, the ML mass, and the ML mas
 PREFIX_ml_<suffix>.parquet with group_id, M_ml and p_good.
 """
 import glob
+import os
 import sys
 
 import joblib
@@ -43,7 +44,7 @@ from scipy.integrate import quad
 from scipy.spatial import cKDTree
 from sklearn.model_selection import KFold
 
-ZMAX = 0.2
+ZMAX = float(os.environ.get("NESSIE_ZMAX", 0.2))   # training / scoring range (pipeline: grouping.zeval)
 FEAT = ["n", "z_grp", "logL", "L1", "L2", "L3", "gap12", "bcg_frac", "n_bright", "r50", "r100",
         "rsigma", "sigma_v", "lmsel", "env3"]
 OM, C = 0.3138, 299792.458
@@ -116,14 +117,16 @@ def load(region, prefix):
     return G, Hh
 
 
-def population(G, Hh, lmass, keep=None, nmin=5, lm=13.0):
-    """purity / completeness as in run_nessie.R with group mass lmass (log10) and acceptance keep"""
+def population(G, Hh, lmass, keep=None, nmin=5, lm=13.0, zr=None):
+    """purity / completeness as in run_nessie.R with group mass lmass (log10) and acceptance keep,
+    for groups and halos with zr[0] <= z < zr[1] (default 0 <= z < ZMAX)"""
+    z0, z1 = zr if zr is not None else (0.0, ZMAX)
     keep = np.ones(len(G), bool) if keep is None else keep
     acc = keep | (lmass < lm)                         # only selected groups can be rejected
-    sel = (G.n >= nmin) & (G.z_grp < ZMAX) & (lmass >= lm) & acc
+    sel = (G.n >= nmin) & (G.z_grp >= z0) & (G.z_grp < z1) & (lmass >= lm) & acc
     pur = np.mean(G.uniq[sel] & (G.M_best[sel] >= 10 ** (lm - 0.5)))
     gl = pd.Series(np.where(acc, lmass, -np.inf), index=G.group_id)
-    t = Hh[(Hh.M200B >= 10**lm) & (Hh.n_par >= nmin) & (Hh.z_halo < ZMAX)]   # parent richness
+    t = Hh[(Hh.M200B >= 10**lm) & (Hh.n_par >= nmin) & (Hh.z_halo >= z0) & (Hh.z_halo < z1)]   # parent richness
     glm = gl.reindex(t.best_group).values
     comp = np.mean(t.rec.fillna(False).astype(bool) & (t.g_n >= min(nmin, 3)) & (glm >= lm - 0.5))
     return pur, comp, 2 * pur * comp / (pur + comp)
