@@ -352,6 +352,18 @@ Results for the `selected` sample (N ≥ 5, M ≥ 10^13), over 0 < z < 0.4, aver
 Completeness falls by about 0.03–0.05 from z < 0.1 to z = 0.3–0.4. `DATAMODEL.md` gives the
 scores of each mock per redshift bin, and the progress notes discuss them in §"Release v1.0".
 
+## 8b. GAMA DR4 and GAMA-like mocks
+
+`validation/gama/` runs the same set-up on GAMA II equatorial and compares it with mocks:
+- `gama_prepare.py`: GAMA input, using magnitudes in the mock convention; randoms give n(z) and the footprint.
+- `make_gama_mocks.sh` / `gama_mocks.py`: copies of the GAMA footprint, rotated on the sky, at r < 19.8.
+- `gama_configs.py` + `run_gama.sh`: models at GAMA depth, 110 mock copies, and GAMA itself.
+- `compare_gama.py`: GAMA against the mocks, and against the G3C groups.
+
+The data are on pawna in `/user/shadab/gama_dr4` (README with URLs) and the runs in
+`/user/shadab/gama_groups`. Results are in the progress notes, §"GAMA DR4". GAMA has 40–80% more
+small groups (2–10 members) than the mocks, which means the mock satellite fraction is too low.
+
 ## 9. Lower-level tools
 
 The pipeline wraps these scripts, which can also be run on their own:

@@ -187,6 +187,10 @@ w("- Complete mocks: real BGS targeting incompleteness (fibre assignment) is not
 w("- The FoF parameters were tuned at z < 0.25; at higher z the groups are poorer (brighter galaxies only).")
 w("- AbacusSummit uses the Sahyadri cosmology for distances; its luminosity-based mass scale differs by "
   "~0.1 dex from Sahyadri, hence the family-specific training.")
+w("- ML mass saturates: tree regressors cannot extrapolate beyond the training patch, so `logM_ml` stays "
+  "below ~14.9 (Sahyadri models) / ~14.7 (AbacusSummit); clusters above log M ~ 14.7 are underestimated by "
+  "0.2-0.4 dex (comparison/fig_massrecovery.png). Below that, the true mass at fixed `logM_ml` is unbiased "
+  "to 0.05 dex with 0.15-0.18 dex scatter.")
 w("- Satellite model: `satparticles` (satellites placed on dark-matter particles) gives slightly lower scores than "
   "`satnfw` (satellites drawn from a truncated NFW profile), most at z > 0.3; compare the two variants in §7 to judge the "
   "sensitivity to the satellite phase-space distribution.")

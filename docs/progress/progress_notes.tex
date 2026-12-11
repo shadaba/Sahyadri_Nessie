@@ -763,6 +763,143 @@ $\log M_\mathrm{min}$ & mocks & $z$ 0--0.1 & 0.1--0.2 & 0.2--0.3 & 0.3--0.4 & 0-
         $z=0.38$. \code{delta\_bc\_10} corrects for this.
 \end{itemize}
 
+\subsection{Comparing the two mock families}\label{sec:families}
+\code{validation/production/compare\_families.py} compares the release catalogues of the three
+families: Sahyadri with NFW satellites (3 mocks), Sahyadri with particle satellites (3) and
+AbacusSummit (10). The bands in Figs.~\ref{fig:famocc} and~\ref{fig:fammass} show the spread
+between the mocks of each family. The outputs are in \code{release/v1.0/comparison} on pawna.
+\begin{itemize}
+  \item \textbf{Galaxy--halo model.} AbacusSummit halos contain more bright galaxies. Counting
+        $M_r-5\log h<-20.37$, they have 16\% more at $\log M=14$ and 25\% more at 14.5
+        (Fig.~\ref{fig:famocc}). As a result, at fixed ML mass AbacusSummit groups have
+        1.5--1.8 times more members and lie in denser environments ($\delta_{\mathrm{ex},10}$ of
+        2.7 against 2.0--2.2 at $\log M_\mathrm{ml}=14.5$). There are also 9\% more selected
+        groups. The $n(z)$ of the selected groups is the same in both families.
+  \item \textbf{Mass recovery.} For all selected groups, the true mass at fixed ML mass is
+        unbiased to 0.05\,dex up to $\log M_\mathrm{ml}=14.5$, with 0.15--0.18\,dex scatter.
+        Binned by true mass the median ML mass shows the usual regression to the mean.
+  \item \textbf{ML mass saturation.} The ML mass never exceeds $\log M\approx14.9$ (Sahyadri) or
+        14.7 (AbacusSummit), because tree regressors cannot extrapolate and the training patch
+        has few clusters above these masses. The most massive clusters ($\log M>14.7$) are
+        therefore underestimated by 0.2--0.4\,dex, and the mass function of selected groups
+        falls off there. The remedy is to train on a larger area or to add a richness-based
+        extrapolation above the training range.
+  \item \textbf{Other properties.} At fixed ML mass, Sahyadri groups have a 5--8\% higher
+        velocity dispersion. AbacusSummit groups are 5--15\% larger in $r_{50}$.
+\end{itemize}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/release_occupation.png}
+  \caption{Release mocks. Left: halo occupation, the mean number of galaxies with
+  $M_r-5\log h<-20.37$ per halo at $z<0.1$. Middle: group richness distribution (solid) and the
+  true halo richness distribution (dotted), $z<0.1$. Right: $n(z)$ of the selected groups.}
+  \label{fig:famocc}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/release_massrecovery.png}
+  \caption{ML mass recovery for the selected groups of the release mocks. Left: median
+  $\log M_\mathrm{ml}-\log M_\mathrm{true}$ of primary matches at fixed true mass. Middle: its
+  scatter. Right: $\log M_\mathrm{true}-\log M_\mathrm{ml}$ (median and 16--84\%) at fixed ML
+  mass for all selected groups. This is the relation that matters for users of the catalogue.}
+  \label{fig:fammass}
+\end{figure}
+
+%----------------------------------------------------------------------
+\subsection{GAMA DR4: groups in the data and in GAMA-like mocks}\label{sec:gama}
+\paragraph{Data.} The GAMA DR4 tables were downloaded from \code{www.gama-survey.org/dr4}.
+They are kept on pawna in \code{/user/shadab/gama\_dr4}, with a README that lists the URLs,
+versions and checksums.
+We use GAMA~II equatorial, the same sample as the GAMA group catalogue G3C (Robotham et al.\ 2011):
+\begin{itemize}
+  \item fields G09, G12 and G15, 179.9\,deg$^2$ in total;
+  \item main survey, \code{SURVEY\_CLASS}\,$\ge4$ ($r_\mathrm{petro}<19.8$), redshift quality
+        NQ\,$\ge3$ (98.5\% of the 189\,k targets);
+  \item flow-corrected \code{Z\_TONRY}, $0.002<z<0.4$, leaving 171\,678 galaxies.
+\end{itemize}
+Absolute magnitudes follow the convention of the mocks. We checked it on the mock itself:
+$r-M-\mathrm{DM}(z)=k^{0.1}(z)-0.67(z-0.1)$, which at $z=0.1$ gives $-2.5\log1.1$. For GAMA this
+gives $M_r-5\log h=r_\mathrm{petro}-\mathrm{DM}-k^{0.1}_r+0.67(z-0.1)$, with $k^{0.1}_r$ from
+\code{Eqkcorr\_auto\_z01}. The Farrow et al.\ (2015) randoms (145\,M points) provide $n(z)$ and
+the footprint for the environment measurement.
+
+\paragraph{Mocks.} GAMA-like mocks are built from every full-sky mock: we cut at $r<19.8$ and
+take copies of the three-field footprint through random rotations of the sky. The rotations keep
+the geometry exact, and the copies do not overlap. This gives 10 copies of each Sahyadri mock and
+5 of each AbacusSummit phase, 110 in total (\code{validation/gama/}). A copy contains
+166--177\,k galaxies, compared with 171.7\,k in GAMA.
+
+The mass calibration and ML models were retrained at $r<19.8$ on the 1186\,deg$^2$ patch, in the
+same way as for the release. On held-out patches they reach the same quality as at
+$r<20.2$, purity/completeness 0.900--0.935/0.901--0.918. On the GAMA copies the median scores are
+0.927/0.906 (Sahyadri NFW), 0.909/0.891 (Sahyadri particles) and 0.896/0.907 (AbacusSummit). This
+is the quality expected for the GAMA catalogue. We run GAMA with the Sahyadri model T\_r3 (main)
+and the AbacusSummit model T\_ab3000.
+
+\paragraph{GAMA compared with the mocks} (Figs.~\ref{fig:gamacounts} and~\ref{fig:gamascal}).
+\begin{itemize}
+  \item The galaxy $n(z)$ of GAMA lies within the cosmic-variance band of the mocks at all $z$.
+        At $0.02<z<0.1$ the mocks have more bright galaxies than GAMA ($M_r-5\log h<-21.5$);
+        the fainter galaxies agree.
+  \item \textbf{GAMA is much more grouped than both mock families.} Groups with $N\ge2$: 19.0\,k
+        in GAMA against 12.1\,k in Sahyadri and 13.7\,k in AbacusSummit. Groups with
+        $N\ge5$: 1821 against 1016 and 1194. Fraction of galaxies in groups at $z<0.2$:
+        43\% against 27\% and 36\%. Selected groups: 1208 against 930 (16--84\%: 840--995) and
+        1007 (924--1086). The excess is in groups with 2--10 members at all redshifts. Above
+        $N\approx20$, GAMA agrees with the mocks.
+  \item At fixed richness, GAMA groups have a lower velocity dispersion (by $\approx25\%$, close
+        to AbacusSummit), a smaller $r_{50}$ and a lower luminosity and ML mass. At fixed ML
+        mass, $\sigma_v$, $r_{50}$, $L_\mathrm{tot}$ and the environment agree with the mocks.
+        Low-mass halos in GAMA therefore hold more galaxies than in the mocks: the satellite
+        fraction of the mocks is too low, more so in Sahyadri than in AbacusSummit. This is a
+        direct target for the next HOD fits.
+  \item The model choice matters most at the high-mass end. The AbacusSummit model gives GAMA
+        groups 0.15--0.3\,dex lower masses above $\log M=13.8$, as expected from its richer
+        halos. The ML mass function of GAMA with T\_r3 lies within the mock bands from
+        $\log M=13.3$ to 14.5.
+\end{itemize}
+
+\paragraph{Nessie compared with G3C.} Both catalogues use the same 171.6\,k galaxies at $z<0.4$.
+G3C (default linking $b_0=0.06$, $r_0=18$) is more inclusive. It has 24\,962 groups with
+$N\ge2$ and 3002 with $N\ge5$, against 19\,034 and 1821 for Nessie.
+\begin{itemize}
+  \item Of the galaxy pairs that Nessie groups together, 90\% are also together in G3C. Of the
+        G3C pairs, 49\% are also together in Nessie.
+  \item 86--88\% of the Nessie groups have a bijective counterpart in G3C, sharing more than
+        half of their members both ways. Only 65--66\% of the G3C groups have one.
+  \item For bijective matches with $N\ge5$, $\log M_\mathrm{ml}-\log M_\mathrm{A}$ (G3C dynamical
+        mass with $A=10$) has a median of $-0.12$\,dex and 0.42\,dex scatter.
+\end{itemize}
+This fits the validation in \S\ref{sec:clusters}: the default linking lengths merge
+neighbouring halos into large groups, and our setting splits them again. The galaxies in G3C
+groups that Nessie leaves out are largely the projected neighbours that the junk classifier is
+designed to remove.
+
+\paragraph{Caveats.}
+\begin{itemize}
+  \item The mocks use DESI Legacy Survey $r$; GAMA~II uses SDSS Petrosian $r$. We cut both at
+        19.8 with no band conversion.
+  \item GAMA's 1.5\% redshift incompleteness (mostly in close pairs) is not modelled. It would
+        lower GAMA's grouping, not raise it.
+  \item The mock galaxy--halo models were fitted to DESI BGS targets, not to GAMA.
+\end{itemize}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gama_counts.png}
+  \caption{GAMA (black; filled: model T\_r3, open: T\_ab3000) and the GAMA-like mocks (bands:
+  16--84\% over the footprint copies). Top: galaxies, groups with $N\ge5$ and selected groups per
+  deg$^2$ and $\Delta z=0.02$. Bottom: fraction of galaxies in groups with $N\ge2$ and $N\ge5$,
+  and the luminosity function at $0.02<z<0.1$.}
+  \label{fig:gamacounts}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gama_scaling.png}
+  \caption{Group properties in GAMA and the GAMA-like mocks at $z<0.2$. Top: medians against
+  richness. Bottom: medians against ML mass, selected groups.}
+  \label{fig:gamascal}
+\end{figure}
+
 \section{Code changes}\label{sec:speed}
 The \code{fof} crate (0.1.16, MIT) is vendored in \code{src/rust/vendor/fof}; every change is
 listed in its \code{PATCHES.md}.
@@ -818,7 +955,11 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
   \item Done: transfer to AbacusSummit (\S\ref{sec:abacus}), giving 0.89--0.90 on both scores.
   \item Done: release v1.0, full-sky catalogues on 6 Sahyadri and 10 AbacusSummit mocks
         (\S\ref{sec:release}).
-  \item Train the ML step on Sahyadri and Abacus together; parallelise the environment step.
+  \item Done: comparison of the two mock families (\S\ref{sec:families}) and GAMA DR4 against
+        GAMA-like mocks and G3C (\S\ref{sec:gama}). GAMA is more grouped than both mock
+        families: raise the satellite fraction in the HOD fits.
+  \item Extend the ML mass above $\log M\approx14.8$ (larger training area or richness
+        extrapolation); train on Sahyadri and Abacus together; parallelise the environment step.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass
         (\S\ref{sec:mass}).
   \item Remove the residual mass bias; test a radius term and a binned correction.

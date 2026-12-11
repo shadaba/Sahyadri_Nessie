@@ -36,7 +36,7 @@ def binmed(x, y, bins, nmin=8):
 
 def stats(gpath):
     G = pq.read_table(gpath, columns=GC).to_pandas()
-    M = pq.read_table(gpath.replace("_groups", "_members"), columns=["group_id", "z_used", "absmag_r"]).to_pandas()
+    M = pq.read_table(gpath[:-len("_groups.parquet")] + "_members.parquet", columns=["group_id", "z_used", "absmag_r"]).to_pandas()
     S = G[G.selected]
     r = {"n_gal": len(M), "n_g2": int((G.n_mem >= 2).sum()), "n_g5": int((G.n_mem >= 5).sum()), "n_sel": len(S)}
     r["nz_gal"] = np.histogram(M.z_used, ZE)[0] / AREA
