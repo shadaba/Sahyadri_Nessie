@@ -318,6 +318,40 @@ GROUPS MEMBERS`. It takes about 5 minutes on 0.96M targets.
 The absolute mass scale depends on the galaxy–halo model, by about 0.1 dex between Sahyadri and
 AbacusSummit. Train on mocks that match your data, or on several.
 
+## 8a. Release v1.0: full-sky catalogues on the mocks
+
+Catalogues for 16 complete BGS mocks: Sahyadri r3, r4 and r5, each with NFW and particle
+satellites; and AbacusSummit small boxes 3000–3005, 3007, 3009, 3011 and 3012. Each covers the full
+sky at 0 < z < 0.4, and every galaxy has its own redshift. They are on swarm at
+`/user1/shadab/sahyadri_nessie/prod/release/v1.0/<family>/<mock>/`. `DATAMODEL.md` and
+`datamodel.json` in that directory describe every file and column and give the scores of each mock
+per redshift bin.
+
+To reproduce, run the scripts in `validation/production/`. `run.sh` writes the configs to
+`WORK/configs` with `make_configs.py`:
+```bash
+bash validation/production/extract.sh sahyadri WORK PYTHON              # full sky + training patches
+bash validation/production/extract.sh abacus WORK PYTHON 3000 3001 ...  # (--halo-cutsky M200b)
+bash validation/production/run.sh FAMILY WORK ENV NPAR NZDIR all [MOCK_REGEX]
+python validation/production/datamodel.py WORK/release/v1.0 GIT_COMMIT
+```
+- `run.sh` trains two models per family on a 1186 deg² patch, RA 100–140° and Dec ±15°.
+  Sahyadri trains on r3 and r4; AbacusSummit on phases 3000 and 3001.
+- Every mock is then grouped with the model trained on a different realisation.
+- A full-sky mock has 56M galaxies and needs 26–37 GB of memory and about 1 h on one node.
+  Most of that time is the single-threaded environment step.
+
+Results for the `selected` sample (N ≥ 5, M ≥ 10^13), over 0 < z < 0.4, averaged over the mocks:
+
+| mocks | purity / completeness |
+|---|---|
+| Sahyadri, NFW satellites (3) | 0.927 / 0.908 |
+| Sahyadri, particle satellites (3) | 0.910 / 0.896 |
+| AbacusSummit (10) | 0.901 / 0.916 |
+
+Completeness falls by about 0.03–0.05 from z < 0.1 to z = 0.3–0.4. `DATAMODEL.md` gives the
+scores of each mock per redshift bin, and the progress notes discuss them in §"Release v1.0".
+
 ## 9. Lower-level tools
 
 The pipeline wraps these scripts, which can also be run on their own:

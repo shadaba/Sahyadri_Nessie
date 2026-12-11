@@ -704,6 +704,65 @@ $R$ (Mpc$/h$) & cylinder, observed $1/p$ & cylinder, all at $z_\mathrm{used}$ & 
         from 0.6 to 2.1 between $\log M=12.5$ and 15.
 \end{itemize}
 
+\subsection{Release v1.0: full-sky catalogues on 16 mocks}\label{sec:release}
+We ran the final set-up (Setting~D, E3 and ML masses, junk cut 0.4, environment of
+\S\ref{sec:catalogue}) on complete BGS mocks over the full sky at $0<z<0.4$:
+\begin{itemize}
+  \item Sahyadri r3, r4 and r5, each with NFW and particle satellites (6 catalogues);
+  \item AbacusSummit small boxes 3000--3005, 3007, 3009, 3011 and 3012 (10 catalogues).
+\end{itemize}
+Each mock has about 56\,M galaxies. The FoF finds 4.0--4.1\,M groups in Sahyadri and 4.5\,M in
+AbacusSummit, and the \code{selected} sample has about 312\,k and 340\,k groups.
+
+Each family has two models, trained on a 1186\,deg$^2$ patch (RA 100--140$^\circ$,
+Dec $\pm15^\circ$, $z<0.4$): one on r3 and one on r4 satnfw for Sahyadri, one on ab3000 and one on
+ab3001 for AbacusSummit. Every catalogue uses the model trained on a different realisation, so
+all scores in Table~\ref{tab:release} are out of sample.
+
+The catalogues are on swarm in \code{/user1/shadab/sahyadri\_nessie/prod/release/v1.0}. They total
+56\,GB, about 3.5--3.8\,GB per mock. \code{DATAMODEL.md} and \code{datamodel.json} there describe
+every file and column and list the scores per mock and redshift bin. One run needs 26--37\,GB of
+memory and about 1\,h. Most of that time goes to the single-threaded environment step.
+
+\begin{table}[h]
+\centering
+\caption{Release v1.0: purity / completeness of the \code{selected} groups ($N\ge5$,
+$M\ge10^{13}$ and $\ge10^{13.5}\,h^{-1}M_\odot$), mean over the mocks of each family. The
+scatter between mocks is 0.001--0.007 (0.015 for Sahyadri at $z<0.1$). Richness tolerance as
+throughout: a group with $\ge3$ members recovers a halo with $\ge5$.}
+\label{tab:release}
+\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llccccc}
+\toprule
+$\log M_\mathrm{min}$ & mocks & $z$ 0--0.1 & 0.1--0.2 & 0.2--0.3 & 0.3--0.4 & 0--0.4 \\
+\midrule
+13.0 & Sahyadri satnfw (3)      & 0.907/0.927 & 0.924/0.921 & 0.934/0.903 & 0.932/0.891 & 0.927/0.908 \\
+     & Sahyadri satparticles (3) & 0.884/0.921 & 0.906/0.914 & 0.918/0.891 & 0.918/0.868 & 0.910/0.896 \\
+     & AbacusSummit (10)        & 0.912/0.927 & 0.901/0.920 & 0.904/0.913 & 0.892/0.909 & 0.901/0.916 \\
+\midrule
+13.5 & Sahyadri satnfw (3)      & 0.939/0.963 & 0.947/0.929 & 0.946/0.903 & 0.937/0.891 & 0.943/0.910 \\
+     & Sahyadri satparticles (3) & 0.919/0.958 & 0.931/0.922 & 0.932/0.888 & 0.924/0.866 & 0.929/0.895 \\
+     & AbacusSummit (10)        & 0.947/0.970 & 0.939/0.940 & 0.933/0.915 & 0.908/0.907 & 0.928/0.922 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item Full sky reproduces the held-out patch scores. For example, the model trained on r3 scores
+        0.933/0.910 on the r4 patch, and r4 satnfw scores 0.929/0.908 over the full sky.
+        Neither the training patch nor the edges of the patch bias the result.
+  \item The scores agree closely between realisations: AbacusSummit phases differ by $\le0.006$.
+  \item In Sahyadri, completeness falls from 0.93 at $z<0.1$ to 0.87--0.89 at $z=0.3$--0.4, while
+        purity stays at 0.92--0.93. At high $z$ the groups have fewer members brighter than the
+        flux limit.
+  \item Particle-placed satellites score 0.015--0.02 lower on both metrics, as in the
+        six-mock validation.
+  \item In AbacusSummit, purity is about 0.03 lower than in Sahyadri at $z>0.1$, and
+        completeness is slightly higher.
+  \item The bias of the flux-limited tracer at 10\,Mpc$/h$ rises to $b(z)/b(0.1)=1.10$ at
+        $z=0.38$. \code{delta\_bc\_10} corrects for this.
+\end{itemize}
+
 \section{Code changes}\label{sec:speed}
 The \code{fof} crate (0.1.16, MIT) is vendored in \code{src/rust/vendor/fof}; every change is
 listed in its \code{PATCHES.md}.
@@ -757,7 +816,9 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
   \item Done: richness tolerance agreed; density term, ML mass and junk classifier reach about
         90/90 on held-out mocks (\S\ref{sec:ninety}).
   \item Done: transfer to AbacusSummit (\S\ref{sec:abacus}), giving 0.89--0.90 on both scores.
-  \item Train the ML step on Sahyadri and Abacus together; larger area; more Abacus phases.
+  \item Done: release v1.0, full-sky catalogues on 6 Sahyadri and 10 AbacusSummit mocks
+        (\S\ref{sec:release}).
+  \item Train the ML step on Sahyadri and Abacus together; parallelise the environment step.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass
         (\S\ref{sec:mass}).
   \item Remove the residual mass bias; test a radius term and a binned correction.
