@@ -900,6 +900,72 @@ designed to remove.
   \label{fig:gamascal}
 \end{figure}
 
+\subsection{Group--galaxy cross-correlation and environment}\label{sec:wp}
+\textbf{Measurement} (\code{validation/gama/wp\_groups.py}, \code{plot\_wp.py}). Projected
+group--galaxy cross-correlation $w_p(r_p)$ with a Landy--Szalay-type estimator
+$\xi=(D_gD_G-D_gR_G-R_gD_G+R_gR_G)/R_gR_G$, $r_p$ in 30 log bins from 0.1 to 40\,Mpc/h,
+$\pi_{\max}=40$\,Mpc/h in 1\,Mpc/h steps (Corrfunc). Galaxies: all targets at $0.02<z<0.4$.
+Groups: all ($N\ge2$, about 19\,000 in GAMA) and selected (about 1\,200), each split into three
+equal-number bins of $\delta_{ex,5}$ (5\,Mpc/h overdensity without the group's own members).
+Run on GAMA (two models) and all 110 GAMA-like copies, 17\,s per catalogue.
+
+\textbf{Redshift handling.} The flux-limited tracer thins out with $z$, so $\delta_{ex,5}$
+drifts upwards with redshift (the tertile edges roughly double from $z=0.05$ to 0.4,
+Fig.~\ref{fig:wpz}). A global split would make ``low density'' partly mean ``high redshift''.
+The tertiles are therefore set in slices of $\Delta z=0.02$, so each tertile has its parent's
+$n(z)$ (median $z$ 0.197--0.198 in GAMA) and shares its parent's randoms. Randoms are uniform in
+the three GAMA rectangles (data and mocks use the same footprint), with redshifts drawn from the
+sample they stand for. Drawing random redshifts from the data removes some radial large-scale
+power; mocks and data are treated identically, so the comparison is fair, but absolute
+amplitudes above about 20\,Mpc/h (also limited by the $\sim$120$\times$50\,Mpc/h fields) should
+not be interpreted alone.
+
+\textbf{Results} (Fig.~\ref{fig:wp}). $\chi^2$ of GAMA against each family mean, with the
+pooled-mock covariance (Hartlap corrected), is 17--30 for 30 bins in every sample, so GAMA is
+statistically consistent with all three mock families.
+\begin{itemize}
+  \item All groups: GAMA is 4--8\% below the mock median at $r_p<1$\,Mpc/h and 15--20\% above it
+        at 3--20\,Mpc/h; above 10\,Mpc/h only 2--17\% of copies reach GAMA. The excess is largest
+        in the middle tertile ($\le7\%$ of copies at or above GAMA). This is a single GAMA volume
+        with known large structures, so it is a 2$\sigma$ hint, not a detection.
+  \item Environment dependence is reproduced: tertile/parent ratios in GAMA are 0.35 (low) and
+        1.82 (high) at 0.1--1\,Mpc/h and $-0.27$ / 2.50 at 1--10\,Mpc/h, against 0.31--0.35 /
+        1.90--1.93 and $-0.25$--$-0.21$ / 2.56--2.58 in the mocks. The lowest third is
+        anti-correlated with galaxies between 2 and 10\,Mpc/h in data and mocks alike.
+  \item Selected groups in the densest third: GAMA's one-halo term ($r_p<1$\,Mpc/h) is about
+        15\% below the mocks, lower than 97--100\% of copies; the environment contrast at small
+        scales is weaker in GAMA (1.46 against about 1.6).
+\end{itemize}
+\textbf{Overdensity distributions} (Fig.~\ref{fig:delta}). At $0.1<z<0.3$ the $\delta_{ex,5}$
+and $\delta_5$ distributions of GAMA lie within the mock band. At $0.02<z<0.1$ GAMA is broader
+and shifted to higher density (median $\delta_{ex,5}=0.79$ against 0.67--0.71), as expected from
+a small local volume dominated by a few structures. At $0.3<z<0.4$ GAMA groups are slightly
+less overdense (median 1.33 against 1.46--1.49).
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gama_wp.png}
+  \caption{Group--galaxy $r_p w_p$ for all groups (top) and selected groups (bottom): parent
+  sample and the three $\delta_{ex,5}$ tertiles. Bands: 16--84\% of the GAMA-like copies; black:
+  GAMA with the two models. Ratio panels: GAMA over the mock median (parent) and tertile over
+  parent.}
+  \label{fig:wp}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gama_delta.png}
+  \caption{Distributions of $\log(1+\delta_{ex,5})$ (all and selected groups) and
+  $\log(1+\delta_5)$ (all groups) in four redshift bins.}
+  \label{fig:delta}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gama_wp_redshift.png}
+  \caption{Left and middle: $\delta_{ex,5}$ tertile edges in redshift slices. Right: the
+  tertiles share the $n(z)$ of their parent.}
+  \label{fig:wpz}
+\end{figure}
+
 \section{Code changes}\label{sec:speed}
 The \code{fof} crate (0.1.16, MIT) is vendored in \code{src/rust/vendor/fof}; every change is
 listed in its \code{PATCHES.md}.
@@ -958,6 +1024,8 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
   \item Done: comparison of the two mock families (\S\ref{sec:families}) and GAMA DR4 against
         GAMA-like mocks and G3C (\S\ref{sec:gama}). GAMA is more grouped than both mock
         families: raise the satellite fraction in the HOD fits.
+  \item Done: group--galaxy $w_p$ split by environment (\S\ref{sec:wp}); consistent with the
+        mocks. Next: volume-limited galaxy tracer for clean bias, GAMA jackknife errors.
   \item Extend the ML mass above $\log M\approx14.8$ (larger training area or richness
         extrapolation); train on Sahyadri and Abacus together; parallelise the environment step.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass
