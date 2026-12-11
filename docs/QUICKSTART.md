@@ -322,8 +322,8 @@ AbacusSummit. Train on mocks that match your data, or on several.
 
 Catalogues for 16 complete BGS mocks: Sahyadri r3, r4 and r5, each with NFW and particle
 satellites; and AbacusSummit small boxes 3000–3005, 3007, 3009, 3011 and 3012. Each covers the full
-sky at 0 < z < 0.4, and every galaxy has its own redshift. They are on swarm at
-`/user1/shadab/sahyadri_nessie/prod/release/v1.0/<family>/<mock>/`. `DATAMODEL.md` and
+sky at 0 < z < 0.4, and every galaxy has its own redshift. They are on pawna at
+`/user/shadab/nessie_prod/release/v1.0/<family>/<mock>/`. `DATAMODEL.md` and
 `datamodel.json` in that directory describe every file and column and give the scores of each mock
 per redshift bin.
 

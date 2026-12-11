@@ -96,6 +96,8 @@ w("    <mock>_groups.parquet             one row per group (>= 2 members)")
 w("    <mock>_members.parquet            one row per target galaxy (grouped or not)")
 w("    scores_by_z.csv                   population purity / completeness against the true halos, per z bin")
 w("    config_used.yaml                  the full pipeline configuration of the run")
+w("  comparison/                         Sahyadri vs AbacusSummit comparison (compare_families.py): figures,")
+w("                                      summary.json, one npz of binned statistics per mock")
 w("```")
 w("Join to the original cut-sky: `members.SOURCE_ROW` is the row in the source cut-sky parquet; "
   "join groups and members on `group_id`. Every file carries its full metadata (configuration, cosmology, "
