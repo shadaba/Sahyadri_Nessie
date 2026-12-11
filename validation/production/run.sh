@@ -14,6 +14,7 @@ one() {  # config name
   echo "$name exit $? $(grep -h 'Maximum resident' $W/logs/$name.log | awk '{print $6/1e6 " GB"}' | tr '\n' ' ')"
 }
 export -f one; export W HERE
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-$(( $(nproc) / NPAR > 0 ? $(nproc) / NPAR : 1 ))}   # avoid OpenMP oversubscription
 if [ "$WHAT" != run ]; then
   for c in $W/configs/train_*.yaml; do one $c prepare,calibrate,train,run & done; wait
 fi

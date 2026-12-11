@@ -1,8 +1,10 @@
 #!/bin/bash
 # GAMA comparison runs: train the four GAMA-depth models, then group every GAMA-like mock copy and
-# GAMA itself.   bash run_gama.sh WORK ENV_PREFIX NPAR [train|run|all] [CONFIG_REGEX]
+# GAMA itself.   bash run_gama.sh WORK ENV_PREFIX NPAR [train|run|all] [CONFIG_REGEX] [TRAIN_STEPS]
+# Threads per job = cores / jobs in flight (OpenMP oversubscription makes the ML training ~10x slower).
 set -uo pipefail
-W=$1; ENV=$2; NPAR=$3; WHAT=${4:-all}; ONLY=${5:-.}
+W=$1; ENV=$2; NPAR=$3; WHAT=${4:-all}; ONLY=${5:-.}; TSTEPS=${6:-prepare,calibrate,train,run}
+NCORE=$(nproc)
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 export PATH=$ENV/bin:$PATH
 mkdir -p $W/logs
@@ -14,9 +16,11 @@ one() {
 }
 export -f one; export W HERE
 if [ "$WHAT" != run ]; then
-  for c in $W/configs/train_*.yaml; do one $c prepare,calibrate,train,run & done; wait
+  export OMP_NUM_THREADS=$(( NCORE / 4 > 0 ? NCORE / 4 : 1 ))
+  for c in $W/configs/train_*.yaml; do one $c $TSTEPS & done; wait
 fi
 if [ "$WHAT" != train ]; then
+  export OMP_NUM_THREADS=$(( NCORE / NPAR > 0 ? NCORE / NPAR : 1 ))
   ls $W/configs/run_*.yaml | grep -E "run_($ONLY)" | xargs -P $NPAR -I{} bash -c 'one {} prepare,run'
 fi
 echo ALLDONE
