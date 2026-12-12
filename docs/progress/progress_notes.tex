@@ -903,7 +903,7 @@ designed to remove.
 \subsection{Group--galaxy cross-correlation and environment}\label{sec:wp}
 \textbf{Measurement} (\code{validation/gama/wp\_groups.py}, \code{plot\_wp.py}). Projected
 group--galaxy cross-correlation $w_p(r_p)$ with a Landy--Szalay-type estimator
-$\xi=(D_gD_G-D_gR_G-R_gD_G+R_gR_G)/R_gR_G$, $r_p$ in 30 log bins from 0.1 to 40\,Mpc/h,
+$\xi=(D_gD_G-D_gR_G-R_gD_G+R_gR_G)/R_gR_G$, $r_p$ in 30 log bins from 0.01 to 40\,Mpc/h,
 $\pi_{\max}=40$\,Mpc/h in 1\,Mpc/h steps (Corrfunc). Galaxies: all targets at $0.02<z<0.4$.
 Groups: all ($N\ge2$, about 19\,000 in GAMA) and selected (about 1\,200), each split into three
 equal-number bins of $\delta_{ex,5}$ (5\,Mpc/h overdensity without the group's own members).
@@ -921,10 +921,18 @@ amplitudes above about 20\,Mpc/h (also limited by the $\sim$120$\times$50\,Mpc/h
 not be interpreted alone.
 
 \textbf{Results} (Fig.~\ref{fig:wp}). $\chi^2$ of GAMA against each family mean, with the
-pooled-mock covariance (Hartlap corrected), is 17--30 for 30 bins in every sample, so GAMA is
-statistically consistent with all three mock families.
+pooled-mock covariance (Hartlap corrected), is 21--41 for 30 bins for the selected groups and
+their tertiles (consistent), but 37--63 for all groups and their tertiles, driven by the
+smallest scales.
 \begin{itemize}
-  \item All groups: GAMA is 4--8\% below the mock median at $r_p<1$\,Mpc/h and 15--20\% above it
+  \item All groups below 0.1\,Mpc/h: GAMA is 25--37\% above the mocks (Abacus most discrepant),
+        outside the mock band, in the lowest and middle tertiles (40--50\%) more than the highest
+        (10--20\%). Selected groups agree here (0.97--1.06). GAMA small groups therefore have
+        more close companions (10--100\,kpc/h) around their centres than the mocks, in line with
+        GAMA's excess of pairs and compact small groups (\S\ref{sec:gama}). Close-pair
+        artefacts in GAMA (shredded or blended photometry at a few arcsec) should be ruled out
+        before reading this as a satellite-distribution problem in the mocks.
+  \item All groups at 0.1--1\,Mpc/h: GAMA is 4--8\% below the mock median at $r_p<1$\,Mpc/h and 15--20\% above it
         at 3--20\,Mpc/h; above 10\,Mpc/h only 2--17\% of copies reach GAMA. The excess is largest
         in the middle tertile ($\le7\%$ of copies at or above GAMA). This is a single GAMA volume
         with known large structures, so it is a 2$\sigma$ hint, not a detection.

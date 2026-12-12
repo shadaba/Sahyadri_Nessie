@@ -10,7 +10,7 @@ raw delta drift with z through shot noise and tracer bias).
 Galaxies: every target of the members file (flux limited, r < 19.8), at zmin < z < zmax.
 
 Estimator (Landy-Szalay cross):  xi = [DgDG - DgRG - RgDG + RgRG] / RgRG  (normalised counts),
-wp = 2 sum_pi xi dpi, rp in 30 log bins 0.1-40 Mpc/h, pi < 40 Mpc/h (1 Mpc/h bins). Comoving
+wp = 2 sum_pi xi dpi, rp in 30 log bins 0.01-40 Mpc/h, pi < 40 Mpc/h (1 Mpc/h bins). Comoving
 distances in Mpc/h (h = 0.6736, Om = 0.3138).
 Randoms: uniform over the GAMA II equatorial rectangles (the mocks are rotated into the same
 footprint); redshifts drawn from the sample they stand for (galaxies from galaxies, groups from the
@@ -25,7 +25,7 @@ import numpy as np
 import pyarrow.parquet as pq
 
 FIELDS = [((129.0, 141.0), (-2.0, 3.0)), ((174.0, 186.0), (-3.0, 2.0)), ((211.5, 223.5), (-2.0, 3.0))]
-RP = np.logspace(-1, np.log10(40), 31)
+RP = np.logspace(-2, np.log10(40), 31)
 PIMAX = 40
 OM = 0.3138
 DZ = 0.02

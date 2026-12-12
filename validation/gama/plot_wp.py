@@ -200,18 +200,18 @@ for s in ["all", "all_t1", "all_t2", "all_t3", "sel", "sel_t1", "sel_t2", "sel_t
         g = gama[T][f"wp_{s}"]
         for f in fams:
             m = np.nanmedian(arr(f, f"wp_{s}"), 0)
-            for lo_, hi_ in ((0.1, 1.0), (1.0, 10.0), (10.0, 40.0)):
+            for lo_, hi_ in ((0.01, 0.1), (0.1, 1.0), (1.0, 10.0), (10.0, 40.0)):
                 k = (rp >= lo_) & (rp < hi_)
                 summ[s][f"ratio_T{T}_{f}_{lo_:g}-{hi_:g}"] = float(np.nanmean(g[k] / m[k]))
 for p in ("all", "sel"):
     for T in gama:
         g = gama[T]
-        for lo_, hi_ in ((0.1, 1.0), (1.0, 10.0), (10.0, 40.0)):
+        for lo_, hi_ in ((0.01, 0.1), (0.1, 1.0), (1.0, 10.0), (10.0, 40.0)):
             k = (rp >= lo_) & (rp < hi_)
             summ.setdefault("tertile_ratio", {})[f"GAMA_T{T}_{p}_{lo_:g}-{hi_:g}"] = [
                 float(np.nanmean(g[f"wp_{p}_t{t}"][k] / g[f"wp_{p}"][k])) for t in (1, 3)]
     for f in fams:
-        for lo_, hi_ in ((0.1, 1.0), (1.0, 10.0), (10.0, 40.0)):
+        for lo_, hi_ in ((0.01, 0.1), (0.1, 1.0), (1.0, 10.0), (10.0, 40.0)):
             k = (rp >= lo_) & (rp < hi_)
             summ["tertile_ratio"][f"{f}_{p}_{lo_:g}-{hi_:g}"] = [
                 float(np.nanmedian(np.nanmean(arr(f, f"wp_{p}_t{t}")[:, k] / arr(f, f"wp_{p}")[:, k], 1))) for t in (1, 3)]
