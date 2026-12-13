@@ -925,13 +925,11 @@ pooled-mock covariance (Hartlap corrected), is 21--41 for 30 bins for the select
 their tertiles (consistent), but 37--63 for all groups and their tertiles, driven by the
 smallest scales.
 \begin{itemize}
-  \item All groups below 0.1\,Mpc/h: GAMA is 25--37\% above the mocks (Abacus most discrepant),
-        outside the mock band, in the lowest and middle tertiles (40--50\%) more than the highest
-        (10--20\%). Selected groups agree here (0.97--1.06). GAMA small groups therefore have
-        more close companions (10--100\,kpc/h) around their centres than the mocks, in line with
-        GAMA's excess of pairs and compact small groups (\S\ref{sec:gama}). Close-pair
-        artefacts in GAMA (shredded or blended photometry at a few arcsec) should be ruled out
-        before reading this as a satellite-distribution problem in the mocks.
+  \item All groups below 0.1\,Mpc/h: GAMA is 25--37\% above the mock median, outside the mock
+        band. Most of this is the redshift mix (\S\ref{sec:wpcov}): the small-scale amplitude of
+        a copy falls with its fraction of groups at $z<0.1$, and GAMA has few of them (0.135
+        against a mock median of 0.15--0.17). At GAMA's mix the excess is 0.5--2.2$\sigma$.
+        Selected groups agree here (0.97--1.06).
   \item All groups at 0.1--1\,Mpc/h: GAMA is 4--8\% below the mock median at $r_p<1$\,Mpc/h and 15--20\% above it
         at 3--20\,Mpc/h; above 10\,Mpc/h only 2--17\% of copies reach GAMA. The excess is largest
         in the middle tertile ($\le7\%$ of copies at or above GAMA). This is a single GAMA volume
@@ -972,6 +970,56 @@ less overdense (median 1.33 against 1.46--1.49).
   \caption{Left and middle: $\delta_{ex,5}$ tertile edges in redshift slices. Right: the
   tertiles share the $n(z)$ of their parent.}
   \label{fig:wpz}
+\end{figure}
+
+\subsection{Jackknife against mock covariance for $w_p$}\label{sec:wpcov}
+\code{validation/gama/wp\_jk.py} measures delete-one jackknife $w_p$ in 36 regions (each field
+split $6\times2$, about $2\times2.5$\,deg, or 20$\times$25\,Mpc/h at $z=0.2$), from per-region
+pair counts ($C_{-k}=C-C(A_k,B)-C(A,B_k)+C(A_k,B_k)$), on GAMA and on all 110 copies
+(2.5\,min each). \code{compare\_cov.py} compares the mean jackknife covariance of the copies with
+their true scatter, per family. The mock covariance pools Sahyadri-NFW and AbacusSummit only:
+the particle-satellite variant shares halos with NFW.
+\begin{itemize}
+  \item 1--40\,Mpc/h: the mean mock jackknife matches the mock scatter to within 15--20\% for
+        every sample, even on the largest scales (Fig.~\ref{fig:covsig}).
+  \item Below about 0.3\,Mpc/h, all groups: the jackknife is 2--3 times too small (ratio
+        0.4--0.7). The mock covariance has a block of correlation 0.7--0.9 across all
+        $r_p<0.3$\,Mpc/h that no jackknife shows (Fig.~\ref{fig:covcorr}): the whole one-halo
+        term of a copy moves up or down together. Deleting a region changes an outlier copy
+        by under 3\%, so the shift is copy-wide. It follows the redshift mix of the groups
+        (Spearman $r=-0.67$ to $-0.80$ with the fraction of groups at $z<0.1$). The local volume
+        is small, so its cosmic variance is large. A flux-limited pair-weighted $w_p$
+        averages groups whose one-halo amplitude changes with $z$, so the same physics gives a
+        different average. Removing one angular region of 36 cannot change that mix.
+        Selected groups are affected less (ratio 0.6--1.0).
+  \item GAMA's jackknife errors are 0.35--0.7 of the mock scatter for all groups, and
+        0.5--0.9 for the selected groups.
+  \item Calibration: testing each mock copy against its family mean with its own jackknife
+        ($\chi^2$ on 10 coarse bins, Hartlap corrected) exceeds the 5\% threshold in 70--80\%
+        of copies for all groups, 34--50\% for selected groups, and 17--23\% for the selected
+        low and middle tertiles. With the GAMA jackknife, GAMA against the families gives
+        $\chi^2=111$--139 (10 bins) for all groups; with the mock covariance it gives 26--36,
+        and 7--19 for the selected groups.
+\end{itemize}
+Conclusion: use the mock covariance. The jackknife is usable only at $r_p\gtrsim1$\,Mpc/h. For
+small scales, either compare at matched redshift mix (weight groups to a common $n(z)$ or
+measure in redshift bins) or use a volume-limited sample; this also removes most of GAMA's
+apparent small-scale excess.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gama_cov_sigma.png}
+  \caption{Jackknife error over mock-to-mock scatter of $w_p$ for each sample. Coloured: mean
+  jackknife of the copies over their scatter, per family (bands: single copies, 16--84\%).
+  Black: GAMA jackknife over the pooled mock scatter.}
+  \label{fig:covsig}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gama_cov_corr.png}
+  \caption{Correlation matrices of $w_p$ for all groups (top) and selected groups (bottom): mock
+  scatter, GAMA jackknife and mean mock jackknife per family.}
+  \label{fig:covcorr}
 \end{figure}
 
 \section{Code changes}\label{sec:speed}
@@ -1033,7 +1081,8 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
         GAMA-like mocks and G3C (\S\ref{sec:gama}). GAMA is more grouped than both mock
         families: raise the satellite fraction in the HOD fits.
   \item Done: group--galaxy $w_p$ split by environment (\S\ref{sec:wp}); consistent with the
-        mocks. Next: volume-limited galaxy tracer for clean bias, GAMA jackknife errors.
+        mocks. Jackknife compared with mock covariance (\S\ref{sec:wpcov}): use mock covariance;
+        next, $w_p$ at matched redshift mix or in redshift bins, and a volume-limited tracer.
   \item Extend the ML mass above $\log M\approx14.8$ (larger training area or richness
         extrapolation); train on Sahyadri and Abacus together; parallelise the environment step.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass
