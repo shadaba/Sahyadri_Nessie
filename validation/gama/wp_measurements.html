@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Group–galaxy wp on GAMA and GAMA-like mocks: measurements, files and covariance</title>
+<style>
+  :root { --ink:#1d2330; --muted:#5b6475; --rule:#dde1e8; --bg:#ffffff; --code:#f5f6f8; --accent:#2a6fdb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#e6e8ec; --muted:#a3abb9; --rule:#343a46; --bg:#15181e; --code:#1e222a; --accent:#7fb0f0; }
+  }
+  html { background:var(--bg); color:var(--ink); }
+  body { font:16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+         max-width: 920px; margin: 2.5rem auto; padding: 0 1.25rem; }
+  h1 { font-size:1.7rem; line-height:1.25; margin-bottom:.3rem; }
+  h2 { font-size:1.25rem; margin-top:2.4rem; padding-top:.6rem; border-top:1px solid var(--rule); }
+  h3 { font-size:1.05rem; margin-top:1.6rem; }
+  .sub { color:var(--muted); margin-top:0; }
+  code, pre { font:13.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background:var(--code); padding:.08rem .3rem; border-radius:4px; }
+  pre { background:var(--code); padding:.9rem 1rem; border-radius:6px; overflow-x:auto; }
+  pre code { background:none; padding:0; }
+  table { border-collapse:collapse; width:100%; margin:.8rem 0 1.2rem; font-size:14.5px; }
+  th, td { text-align:left; vertical-align:top; padding:.4rem .6rem; border-bottom:1px solid var(--rule); }
+  th { font-weight:600; color:var(--muted); }
+  td:first-child code { white-space:nowrap; }
+  .note { border-left:3px solid var(--accent); padding:.3rem .9rem; margin:1rem 0; color:var(--ink); }
+  nav ol { columns:2; padding-left:1.2rem; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+
+<h1>Group–galaxy w<sub>p</sub>(r<sub>p</sub>) on GAMA and the GAMA-like mocks</h1>
+<p class="sub">How the measurement and its jackknife version are made, what the output files hold, and
+how to load them and build a covariance in Python.<br>
+Code: branch <code>sahyadri-validation</code>, <code>validation/gama/</code>.
+Data: pawna, <code>/user/shadab/gama_groups/</code>.</p>
+
+<nav><ol>
+  <li><a href="#what">What is measured</a></li>
+  <li><a href="#estimator">Estimator and binning</a></li>
+  <li><a href="#redshift">Redshift handling</a></li>
+  <li><a href="#jk">Jackknife measurement</a></li>
+  <li><a href="#files">Files and naming</a></li>
+  <li><a href="#keys">Contents of the files</a></li>
+  <li><a href="#load">Loading one file</a></li>
+  <li><a href="#cov">Building covariances</a></li>
+  <li><a href="#caveats">Which covariance to use</a></li>
+  <li><a href="#rerun">Re-running</a></li>
+</ol></nav>
+
+<h2 id="what">1. What is measured</h2>
+<p>The projected cross-correlation between Nessie groups and galaxies, on 114 catalogues with the
+same footprint and selection:</p>
+<ul>
+  <li><b>GAMA DR4</b>, equatorial fields G09, G12, G15 (179.9 deg², r &lt; 19.8). It was grouped twice,
+      with the mass model trained on Sahyadri r3 (<code>gama_Tr3</code>) and on AbacusSummit
+      phase 3000 (<code>gama_Tab3000</code>). The groups are the same; only the ML mass and the
+      <code>selected</code> flag differ.</li>
+  <li><b>110 GAMA-like mock copies</b>. Each full-sky mock is rotated into the GAMA footprint several
+      times, without overlap, and cut at r &lt; 19.8:
+      <ul>
+        <li>Sahyadri r3, r4, r5 × {NFW satellites, particle satellites}: 10 copies each, 60 in all;</li>
+        <li>AbacusSummit phases 3000–3005, 3007, 3009, 3011, 3012: 5 copies each, 50 in all.</li>
+      </ul></li>
+</ul>
+<table>
+  <tr><th>Sample</th><th>Definition</th><th>Size in GAMA</th></tr>
+  <tr><td>galaxies</td><td>every target in the members file, 0.02 &lt; z &lt; 0.4 (flux limited)</td><td>171 218</td></tr>
+  <tr><td><code>all</code></td><td>groups with <code>n_mem</code> ≥ 2, 0.02 &lt; z &lt; 0.4</td><td>18 969</td></tr>
+  <tr><td><code>sel</code></td><td><code>selected</code> groups: n ≥ 5, log M<sub>ML</sub> ≥ 13, p<sub>good</sub> ≥ 0.4</td><td>1 207</td></tr>
+  <tr><td><code>*_t1, _t2, _t3</code></td><td>lowest, middle and highest third of <code>delta_ex_5</code>
+      within the parent, set at fixed redshift (§3)</td><td>≈ 6 300 / 400 each</td></tr>
+</table>
+<p><code>delta_ex_5</code> is the 5 Mpc/h overdensity around the group, excluding its own members,
+so the split measures surroundings rather than richness. Group positions are the group centres;
+for 98% of groups that is exactly the brightest member's position.</p>
+
+<h2 id="estimator">2. Estimator and binning</h2>
+<p>Landy–Szalay-type cross-correlation with normalised pair counts (g = galaxies, G = groups,
+D = data, R = randoms):</p>
+<pre><code>xi(rp, pi) = [ DgDG - DgRG - RgDG + RgRG ] / RgRG
+wp(rp)     = 2 * sum_{pi < 40} xi(rp, pi) * (1 Mpc/h)</code></pre>
+<table>
+  <tr><th>Setting</th><th>Value</th></tr>
+  <tr><td>r<sub>p</sub> bins</td><td>30 logarithmic bins, edges <code>np.logspace(-2, log10(40), 31)</code>, 0.01–40 Mpc/h</td></tr>
+  <tr><td>π</td><td>0–40 Mpc/h in 1 Mpc/h bins (π<sub>max</sub> = 40)</td></tr>
+  <tr><td>distances</td><td>comoving, Mpc/h, flat ΛCDM with Ω<sub>m</sub> = 0.3138</td></tr>
+  <tr><td>pair counter</td><td>Corrfunc 2.5.3, <code>DDrppi_mocks</code></td></tr>
+  <tr><td>galaxy randoms</td><td>5 × N<sub>gal</sub>, uniform over the three GAMA rectangles; z drawn from the galaxies</td></tr>
+  <tr><td>group randoms</td><td>max(400 000, 30 × N<sub>groups</sub>) per parent sample; z drawn from that parent's groups</td></tr>
+  <tr><td>random seed</td><td>1 (fixed, so reruns are identical)</td></tr>
+</table>
+<p>Each tertile uses its parent's group randoms: DgRG and RgRG are counted once per parent, then
+normalised by the size of each subsample.</p>
+
+<h2 id="redshift">3. Redshift handling</h2>
+<ul>
+  <li><b>Tertiles at fixed redshift.</b> In a flux-limited sample, <code>delta_ex_5</code> drifts upward
+      with z; the tertile edges roughly double between z = 0.05 and 0.4. A single global split would
+      make "low density" partly mean "high redshift". The groups are therefore ranked inside
+      slices of Δz = 0.02. Each tertile then has its parent's n(z) (median z 0.197–0.198 in GAMA),
+      which is why it can share the parent's randoms.</li>
+  <li><b>Randoms follow each sample's n(z)</b>, because their redshifts are drawn from the sample
+      itself. This also removes some radial large-scale power. Data and mocks are treated
+      identically, so the comparison is fair, but the absolute amplitude above about 20 Mpc/h should
+      not be read on its own. The fields are only about 120 × 50 Mpc/h at z = 0.2.</li>
+  <li><b>The redshift mix matters at small scales.</b> w<sub>p</sub> is pair-weighted over
+      0.02 &lt; z &lt; 0.4, and the small-scale amplitude of a group depends on z. A catalogue's
+      amplitude below 0.3 Mpc/h therefore falls as its fraction of groups at z &lt; 0.1 rises
+      (Spearman r = −0.67 to −0.80 across copies). Compare small scales at a matched redshift mix,
+      for example by weighting groups to a common n(z) or measuring in redshift bins.</li>
+</ul>
+
+<h2 id="jk">4. Jackknife measurement (<code>wpjk</code>)</h2>
+<p>Same samples, bins, randoms and seed as §2, plus delete-one jackknife estimates.</p>
+<ul>
+  <li><b>Regions:</b> each GAMA rectangle is split into 6 (RA) × 2 (Dec) equal cells, giving 36 regions
+      of about 2 × 2.5 deg (20 × 25 Mpc/h at z = 0.2). Region index =
+      <code>field*12 + ira*2 + idec</code>, with fields ordered G09, G12, G15.</li>
+  <li><b>Delete-one counts</b> come from per-region counts, without pair lists:
+      <code>C<sub>−k</sub> = C − C(A<sub>k</sub>, B) − C(A, B<sub>k</sub>) + C(A<sub>k</sub>, B<sub>k</sub>)</code>.
+      The normalisations use the object numbers left after removing region k.</li>
+  <li><b>Check:</b> the full-sample <code>wp_*</code> in a <code>wpjk</code> file is identical to the one in
+      the matching <code>wp</code> file.</li>
+</ul>
+
+<h2 id="files">5. Files and naming</h2>
+<p>All on pawna under <code>/user/shadab/gama_groups/</code>:</p>
+<table>
+  <tr><th>Path</th><th>Contents</th></tr>
+  <tr><td><code>wp/&lt;name&gt;.npz</code></td><td>w<sub>p</sub>, pair counts, n(z) and per-group overdensities (112 files, 75 MB)</td></tr>
+  <tr><td><code>wpjk/&lt;name&gt;.npz</code></td><td>w<sub>p</sub> and its 36 delete-one jackknife estimates (112 files, 9 MB)</td></tr>
+  <tr><td><code>wp/plots/</code></td><td><code>fig_wp.png</code>, <code>fig_wp_tertiles.png</code>, <code>fig_delta.png</code>, <code>fig_redshift.png</code>, <code>summary_wp.json</code></td></tr>
+  <tr><td><code>wpjk/plots/</code></td><td><code>fig_cov_sigma.png</code>, <code>fig_cov_corr.png</code>, <code>summary_cov.json</code></td></tr>
+  <tr><td><code>wp/old_rp0.1/</code></td><td>earlier run with r<sub>p</sub> from 0.1 Mpc/h (superseded)</td></tr>
+  <tr><td><code>out/gama/</code>, <code>out/mocks/&lt;mock&gt;/</code></td><td>the group and member catalogues that were measured (<code>*_groups.parquet</code>, <code>*_members.parquet</code>)</td></tr>
+</table>
+<table>
+  <tr><th>&lt;name&gt;</th><th>Catalogue</th><th>Family</th></tr>
+  <tr><td><code>gama_Tr3</code>, <code>gama_Tab3000</code></td><td>GAMA DR4 with the Sahyadri-trained or AbacusSummit-trained mass model</td><td>data</td></tr>
+  <tr><td><code>r{3,4,5}_satnfw_g{00..09}</code></td><td>Sahyadri, NFW satellites, copy 00–09</td><td><code>sahyadri_satnfw</code></td></tr>
+  <tr><td><code>r{3,4,5}_satparticles_g{00..09}</code></td><td>Sahyadri, particle satellites (same halos as NFW)</td><td><code>sahyadri_satparticles</code></td></tr>
+  <tr><td><code>ab{3000..3012}_g{00..04}</code></td><td>AbacusSummit small box, phase, copy 00–04</td><td><code>abacus</code></td></tr>
+</table>
+
+<h2 id="keys">6. Contents of the files</h2>
+<p>Below, <code>S</code> is any of the eight samples <code>all, all_t1, all_t2, all_t3, sel, sel_t1, sel_t2, sel_t3</code>
+and <code>P</code> is a parent, <code>all</code> or <code>sel</code>.</p>
+<h3><code>wp/&lt;name&gt;.npz</code></h3>
+<table>
+  <tr><th>Key</th><th>Shape</th><th>Meaning</th></tr>
+  <tr><td><code>rp_edges</code></td><td>(31,)</td><td>r<sub>p</sub> bin edges, Mpc/h; centres <code>sqrt(e[1:]*e[:-1])</code></td></tr>
+  <tr><td><code>pimax</code></td><td>()</td><td>40</td></tr>
+  <tr><td><code>wp_S</code></td><td>(30,)</td><td>w<sub>p</sub>(r<sub>p</sub>), Mpc/h</td></tr>
+  <tr><td><code>n_S</code></td><td>()</td><td>number of groups in the sample</td></tr>
+  <tr><td><code>DgDG_S</code></td><td>(30, 40)</td><td>raw galaxy–group pair counts in (r<sub>p</sub>, π)</td></tr>
+  <tr><td><code>nz_S</code>, <code>nz_gal</code></td><td>(20,)</td><td>group / galaxy counts in z bins of 0.02 from 0 to 0.4</td></tr>
+  <tr><td><code>delta_5_S</code>, <code>delta_ex_5_S</code>, <code>pct_5_S</code></td><td>(n_S,)</td><td>per-group 5 Mpc/h overdensity (with and without own members) and its percentile at the same z</td></tr>
+  <tr><td><code>zmed_S</code>, <code>nmem_med_S</code></td><td>()</td><td>median redshift and median richness</td></tr>
+  <tr><td><code>tertile_edges_P</code></td><td>(20, 2)</td><td><code>delta_ex_5</code> at the 33rd and 67th percentile in each Δz = 0.02 slice (NaN if fewer than 3 groups)</td></tr>
+  <tr><td><code>n_gal</code>, <code>n_rgal</code>, <code>n_rgrp_P</code></td><td>()</td><td>numbers of galaxies, galaxy randoms and group randoms</td></tr>
+  <tr><td><code>meta</code></td><td>() str</td><td>JSON: input file, z range, split column, slice width, random factor, seed</td></tr>
+</table>
+<h3><code>wpjk/&lt;name&gt;.npz</code></h3>
+<table>
+  <tr><th>Key</th><th>Shape</th><th>Meaning</th></tr>
+  <tr><td><code>rp_edges</code></td><td>(31,)</td><td>as above</td></tr>
+  <tr><td><code>nreg</code>, <code>nra</code>, <code>ndec</code></td><td>()</td><td>36 regions = 3 fields × 6 × 2</td></tr>
+  <tr><td><code>wp_S</code></td><td>(30,)</td><td>full-sample w<sub>p</sub> (identical to the <code>wp</code> file)</td></tr>
+  <tr><td><code>wp_jk_S</code></td><td>(36, 30)</td><td>w<sub>p</sub> with region k removed</td></tr>
+  <tr><td><code>n_S</code></td><td>()</td><td>number of groups</td></tr>
+</table>
+
+<h2 id="load">7. Loading one file</h2>
+<p>Copy the files locally (9 MB for <code>wpjk</code>) or run on pawna with
+<code>/user/shadab/nessie_prod/env/bin/python</code>. The files need only numpy.</p>
+<pre><code>import json
+import numpy as np
+
+W = "/user/shadab/gama_groups"
+d = np.load(f"{W}/wp/gama_Tr3.npz")
+
+e  = d["rp_edges"]
+rp = np.sqrt(e[1:] * e[:-1])               # bin centres, Mpc/h
+print(json.loads(str(d["meta"])))          # how it was made
+print(d.files)                             # all keys
+
+for s in ("all", "all_t1", "all_t2", "all_t3"):
+    print(s, int(d[f"n_{s}"]), "groups, median z", float(d[f"zmed_{s}"]))
+
+# r_p * w_p of the parent and its three environment bins
+import matplotlib.pyplot as plt
+for s, c in (("all", "k"), ("all_t1", "C0"), ("all_t2", "C7"), ("all_t3", "C3")):
+    plt.plot(rp, rp * d[f"wp_{s}"], c, label=s)
+plt.xscale("log"); plt.xlabel("r_p [Mpc/h]"); plt.ylabel("r_p w_p [(Mpc/h)^2]"); plt.legend()
+plt.show()
+
+# per-group overdensities that define the split
+dex = d["delta_ex_5_all"]                  # one value per group in the 'all' sample
+print("median delta_ex_5:", np.nanmedian(dex))</code></pre>
+
+<h2 id="cov">8. Building covariances</h2>
+<h3>8a. Mock covariance (recommended)</h3>
+<p>Group the copies by family and take the scatter about each family's own mean. Pool only
+Sahyadri NFW and AbacusSummit: the particle-satellite copies share halos with the NFW copies and
+would double-count.</p>
+<pre><code>import glob, os
+import numpy as np
+
+W = "/user/shadab/gama_groups"
+S = "all"                                  # any of the eight samples
+
+def family(name):
+    return "abacus" if name.startswith("ab") else "sahyadri_" + name.split("_")[1]
+
+wp = {}                                    # family -> (n_copies, 30)
+for f in sorted(glob.glob(f"{W}/wp/*_g[0-9][0-9].npz")):
+    name = os.path.basename(f)[:-4]
+    wp.setdefault(family(name), []).append(np.load(f)[f"wp_{S}"])
+wp = {k: np.array(v) for k, v in wp.items()}
+print({k: v.shape for k, v in wp.items()})  # 30, 30 and 50 copies
+
+# covariance of one family
+C_abacus = np.cov(wp["abacus"], rowvar=False)        # (30, 30), ddof = 1
+
+# pooled covariance: residuals about each family mean, one dof lost per family
+pool = ("sahyadri_satnfw", "abacus")
+R = np.concatenate([wp[k] - wp[k].mean(0) for k in pool])
+C_mock = R.T @ R / (len(R) - len(pool))
+
+# correlation matrix and errors
+sig = np.sqrt(np.diag(C_mock))
+corr = C_mock / np.outer(sig, sig)</code></pre>
+
+<h3>8b. Jackknife covariance of one catalogue</h3>
+<pre><code>def jackknife_cov(wp_jk):
+    """wp_jk: (Nreg, Nbin) delete-one estimates -> (Nbin, Nbin) covariance"""
+    n = len(wp_jk)
+    d = wp_jk - wp_jk.mean(0)
+    return (n - 1) / n * d.T @ d
+
+g = np.load(f"{W}/wpjk/gama_Tr3.npz")
+C_jk = jackknife_cov(g[f"wp_jk_{S}"])                # (30, 30) from 36 regions
+print("fractional jackknife error:", np.sqrt(np.diag(C_jk)) / np.abs(g[f"wp_{S}"]))
+
+# average jackknife covariance over the copies of one family (tests the estimator)
+C_jk_abacus = np.mean([jackknife_cov(np.load(f)[f"wp_jk_{S}"])
+                       for f in sorted(glob.glob(f"{W}/wpjk/ab*_g[0-9][0-9].npz"))], 0)
+print("jackknife / true scatter:", np.sqrt(np.diag(C_jk_abacus) / np.diag(C_abacus)))</code></pre>
+
+<h3>8c. χ² of GAMA against a mock family</h3>
+<p>Invert with the Hartlap factor (N<sub>s</sub> − N<sub>b</sub> − 2)/(N<sub>s</sub> − 1). With 36
+jackknife regions, a 30-bin jackknife covariance is too noisy to invert (factor 0.11). Compress to 10
+coarse bins first, as <code>compare_cov.py</code> does.</p>
+<pre><code>def coarse(v):                              # average 3 adjacent bins: 30 -> 10
+    return v.reshape(v.shape[:-1] + (10, 3)).mean(-1)
+
+def coarse_cov(C):
+    T = np.kron(np.eye(10), np.ones((1, 3)) / 3)
+    return T @ C @ T.T
+
+def chi2(dv, C, nsamp, nbin):
+    hartlap = (nsamp - nbin - 2) / (nsamp - 1)
+    return hartlap * dv @ np.linalg.solve(C, dv)
+
+gama = np.load(f"{W}/wp/gama_Tr3.npz")[f"wp_{S}"]
+dv = coarse(gama - wp["abacus"].mean(0))
+
+nmock = len(R) - len(pool)                 # independent residuals behind C_mock
+print("mock cov     :", chi2(dv, coarse_cov(C_mock), nmock, 10))
+print("GAMA jackknife:", chi2(dv, coarse_cov(C_jk), 36, 10))</code></pre>
+
+<h2 id="caveats">9. Which covariance to use</h2>
+<div class="note">
+<p><b>Use the mock covariance.</b> The mean jackknife of the copies matches their true scatter
+within 15–20% at 1–40 Mpc/h. It is 2–3 times too small below about 0.3 Mpc/h for <code>all</code>
+groups (ratio 0.4–0.7), and 0.6–1.0 for <code>sel</code>.</p>
+<p>The cause is that the whole small-scale part of a catalogue shifts coherently with its redshift
+mix (§3). The mock covariance shows this as a block of correlation 0.7–0.9 below 0.3 Mpc/h, which no
+jackknife reproduces.</p>
+<p>If each mock copy is tested against its family mean with its own jackknife, the test fails the
+5% threshold in 70–80% of copies for <code>all</code> and 34–50% for <code>sel</code>.</p>
+</div>
+<ul>
+  <li>For GAMA against the mocks, χ² on 10 coarse bins:
+      <ul>
+        <li><code>all</code>: 26–36 with the mock covariance, 111–139 with the GAMA jackknife;</li>
+        <li><code>sel</code>: 7–19 with the mock covariance (consistent).</li>
+      </ul></li>
+  <li>The copies of one full-sky mock are non-overlapping regions of the same simulation box, so
+      they do not sample the box-to-box variance independently. The 10 AbacusSummit phases and the
+      three Sahyadri runs do.</li>
+  <li>Bins above about 20 Mpc/h are limited by the field size and the randoms (§3); bins below
+      about 0.03 Mpc/h (about 10 arcsec at z = 0.2) are where GAMA photometric blending can matter.</li>
+</ul>
+
+<h2 id="rerun">10. Re-running</h2>
+<pre><code># on pawna; one catalogue (about 17 s for wp, 2.5 min for wpjk with 16 threads)
+PY=/user/shadab/nessie_prod/env/bin/python
+R=/user/shadab/nessie_prod/repo/validation/gama
+cd /user/shadab/gama_groups
+$PY $R/wp_groups.py out/gama/gama_Tr3_groups.parquet wp/gama_Tr3.npz --nthreads 16
+$PY $R/wp_jk.py     out/gama/gama_Tr3_groups.parquet wpjk/gama_Tr3.npz --nthreads 16
+
+# all 112 catalogues (skips files that already exist), then plots and summaries
+bash wp/run_wp.sh;    $PY $R/plot_wp.py wp wp/plots /user/shadab/gama_groups
+bash wpjk/run_jk.sh;  $PY $R/compare_cov.py wpjk wpjk/plots</code></pre>
+<p>Options of both measurement scripts: <code>--zmin --zmax</code> (0.02, 0.4), <code>--split</code>
+(<code>delta_ex_5</code>; <code>delta_5</code> includes the group's own members), <code>--fgal</code> (5),
+<code>--nrg</code> (400 000) and <code>--seed</code> (1). <code>wp_jk.py</code> also takes
+<code>--nra --ndec</code> (6, 2).</p>
+<p>The redshift-mix diagnostic of §3 is <code>validation/gama/diag/wp_smallscale_zmix.py</code>.
+Results are written up in <code>docs/progress/progress_notes.pdf</code>, sections "Group–galaxy
+cross-correlation and environment" and "Jackknife against mock covariance for w<sub>p</sub>".</p>
+
+</body>
+</html>
