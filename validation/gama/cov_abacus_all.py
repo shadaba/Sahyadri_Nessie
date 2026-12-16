@@ -11,7 +11,12 @@ Outputs:
                           convergence with the number of phases
   fig_cov_all_corr.png    joint correlation matrices (parent + tertiles) for all and sel
   fig_cov_all_chi2.png    chi^2 of every phase against the mean of the others, with GAMA marked
+  fig_cov_all_rich.png    sensitivity to rich low-z clusters: wp(0.3-1) vs the richest group at 0.02<z<0.06,
+                          sigma and GAMA chi^2 when phases with such a cluster are left out
   summary_cov_all.json
+The richest group at 0.02 < z < 0.06 per phase is read from the group catalogue named in each wp file's meta
+(cached in WORK/abacus_all/rich_lowz.json). The *_nmax300 covariances in the npz leave out phases whose
+richest low-z group has more than 300 members (GAMA's has 82).
 """
 import glob
 import json
@@ -29,7 +34,12 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 SAMPLES = ["all", "all_t1", "all_t2", "all_t3", "sel", "sel_t1", "sel_t2", "sel_t3"]
 files = sorted(glob.glob(f"{W}/abacus_all/wp/ab*_g00.npz"))
-D = [np.load(f) for f in files]
+def npz(f):
+    with np.load(f) as z:
+        return {k: z[k] for k in z.files}
+
+
+D = [npz(f) for f in files]
 names = [os.path.basename(f)[:-8] for f in files]
 N = len(D)
 E = D[0]["rp_edges"]; rp = np.sqrt(E[1:] * E[:-1]); NB = len(rp)
@@ -42,7 +52,7 @@ print(f"{N} phases")
 # earlier set: 10 phases x 5 copies
 old = {}
 for f in sorted(glob.glob(f"{W}/wp/ab*_g[0-9][0-9].npz")):
-    old.setdefault(os.path.basename(f)[:6], []).append(np.load(f))
+    old.setdefault(os.path.basename(f)[:6], []).append(npz(f))
 
 
 def hart(n, p):
@@ -104,7 +114,7 @@ for ax, p in zip(axs, ("all", "sel")):
         ax.axhline(b - 0.5, color="k", lw=0.6); ax.axvline(b - 0.5, color="k", lw=0.6)
     ax.set_xticks([NB / 2 + i * NB for i in range(4)], [p, "t1", "t2", "t3"])
     ax.set_yticks([NB / 2 + i * NB for i in range(4)], [p, "t1", "t2", "t3"])
-    ax.set_title(f"{p}: correlation of parent and tertiles ({N} phases); each block: log r_p 0.01→40", fontsize=10)
+    ax.set_title(f"{p} and its tertiles, {N} phases\n(each block: log $r_p$ 0.01→40 Mpc/h)", fontsize=10)
 fig.colorbar(im, ax=axs, shrink=0.7, label="correlation coefficient")
 fig.savefig(f"{O}/fig_cov_all_corr.png", dpi=110, bbox_inches="tight"); plt.close(fig)
 
@@ -147,6 +157,57 @@ summ["smallscale_zmix"] = {"spearman": float(stats.spearmanr(ZF, amp)[0]), "slop
                            "GAMA_frac_z_lt_0.1": float(gz), "mock_frac_median": float(np.median(ZF)),
                            "GAMA_amp": float(ga), "GAMA_excess_raw_sigma": float((ga - amp.mean()) / amp.std()),
                            "GAMA_excess_at_its_zmix_sigma": float((ga - np.polyval(pf, gz)) / res.std())}
+
+# ---------------------------------------------------------------- rich low-z clusters
+import pyarrow.parquet as pq  # noqa: E402
+RJ = f"{W}/abacus_all/rich_lowz.json"
+rich = json.load(open(RJ)) if os.path.exists(RJ) else {}
+for n, d in zip(names, D):
+    if n[2:6] not in rich:
+        t = pq.read_table(json.loads(str(d["meta"]))["groups"], columns=["n_mem", "z"]).to_pandas()
+        rich[n[2:6]] = [int(t[(t.z > 0.02) & (t.z < 0.06)].n_mem.max()), int(t[(t.z > 0.02) & (t.z < 0.1)].n_mem.max())]
+if "GAMA" not in rich:
+    t = pq.read_table(json.loads(str(G["r3"]["meta"]))["groups"], columns=["n_mem", "z"]).to_pandas()
+    rich["GAMA"] = [int(t[(t.z > 0.02) & (t.z < 0.06)].n_mem.max()), int(t[(t.z > 0.02) & (t.z < 0.1)].n_mem.max())]
+json.dump(rich, open(RJ, "w"))
+NMX = np.array([rich[n[2:6]][0] for n in names]); out["nmax_lowz"] = NMX
+k1 = (rp > 0.3) & (rp < 1)
+a1 = np.array([np.mean(d["wp_all"][k1] * rp[k1]) for d in D]); ga1 = np.mean(G["r3"]["wp_all"][k1] * rp[k1])
+CUTS = [10 ** 9, 500, 300, 200]
+summ["rich_lowz"] = {"GAMA_nmax": rich["GAMA"][0], "mock_nmax_pct_50_84_95_99": np.percentile(NMX, [50, 84, 95, 99]).tolist(),
+                     "frac_mock_above_GAMA": float(np.mean(NMX > rich["GAMA"][0])),
+                     "spearman_wp0.3-1_vs_nmax": float(stats.spearmanr(NMX, a1)[0]), "cuts": {}}
+fig, axs = plt.subplots(1, 3, figsize=(17, 4.8))
+axs[0].scatter(NMX, a1, s=4, color="#4a7fc1", alpha=0.6)
+axs[0].scatter([rich["GAMA"][0]], [ga1], s=60, color="#c0392b", marker="*", label="GAMA", zorder=3)
+axs[0].set_xscale("log"); axs[0].set_xlabel("members of the richest group at 0.02<z<0.06")
+axs[0].set_ylabel(r"mean $r_p w_p$, all, 0.3<$r_p$<1"); axs[0].legend(); axs[0].grid(alpha=0.3)
+sig0 = {s: np.std(X[s], 0, ddof=1) for s in ("all", "sel")}
+for cut, ls in zip(CUTS[1:], ("-", "--", ":")):
+    m = NMX <= cut
+    for ax, s in zip(axs[1:], ("all", "sel")):
+        ax.plot(rp, np.std(X[s][m], 0, ddof=1) / sig0[s], ls=ls, color="k", label=f"n_max ≤ {cut} ({m.sum()} phases)")
+for ax, s in zip(axs[1:], ("all", "sel")):
+    ax.plot(rp, np.sqrt(np.diag(cjk(GJ[f"wp_jk_{s}"]))) / sig0[s], ".-", color="#d9622b", ms=4, lw=0.8, label="GAMA jackknife")
+    ax.axhline(1, color="k", lw=0.5); ax.set_xscale("log"); ax.set_ylim(0, 1.4); ax.grid(alpha=0.3)
+    ax.set_xlabel(r"$r_p$ [Mpc/h]"); ax.set_title(f"{s}: σ / σ(all {N} phases)", fontsize=10); ax.legend(fontsize=7)
+fig.tight_layout(); fig.savefig(f"{O}/fig_cov_all_rich.png", dpi=110); plt.close(fig)
+for cut in CUTS:
+    m = NMX <= cut; n = int(m.sum()); r = {"n_phases": n}
+    for v in ("all", "sel", "joint_all", "joint_sel", "all_rp_gt_0.3", "sel_rp_gt_0.3"):
+        M = np.array([vecs[v](d) for d, k_ in zip(D, m) if k_]); nb = M.shape[1]
+        mu, C = M.mean(0), np.cov(M, rowvar=False); Ci = np.linalg.inv(C) * hart(n, nb)
+        c2 = np.einsum("ij,jk,ik->i", M - mu, Ci, M - mu) * (n / (n - 1)) ** 2
+        g = float((vecs[v](G["r3"]) - mu) @ Ci @ (vecs[v](G["r3"]) - mu))
+        r[v] = {"GAMA_Tr3": g, "pte_mocks": float(np.mean(c2 >= g)), "pte_chi2dist": float(stats.chi2.sf(g, nb)),
+                "mock_frac_above_chi2_p0.05": float(np.mean(c2 > stats.chi2.ppf(0.95, nb)))}
+    summ["rich_lowz"]["cuts"]["none" if cut > 10 ** 8 else str(cut)] = r
+m = NMX <= 300
+for s in SAMPLES:
+    out[f"mean_{s}_nmax300"] = X[s][m].mean(0); out[f"cov_{s}_nmax300"] = np.cov(X[s][m], rowvar=False)
+for p in ("all", "sel"):
+    J = np.concatenate([X[s][m] for s in (p, f"{p}_t1", f"{p}_t2", f"{p}_t3")], 1)
+    out[f"mean_joint_{p}_nmax300"] = J.mean(0); out[f"cov_joint_{p}_nmax300"] = np.cov(J, rowvar=False)
 np.savez_compressed(f"{O}/cov_abacus_all.npz", **out)
 json.dump(summ, open(f"{O}/summary_cov_all.json", "w"), indent=1)
 print(json.dumps(summ, indent=1))

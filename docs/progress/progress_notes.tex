@@ -1022,6 +1022,95 @@ apparent small-scale excess.
   \label{fig:covcorr}
 \end{figure}
 
+\subsection{Mock covariance from all 1298 AbacusSummit phases}\label{sec:wpcovall}
+\code{validation/gama/abacus\_all.sh} runs the full chain on every AbacusSummit small-box phase
+(1298 phases, 3000--4616 with gaps):
+\begin{itemize}
+  \item extract the cut-sky to $z<0.4$ and make one GAMA-footprint copy ($r<19.8$);
+  \item group it with the AbacusSummit-trained model (T\_ab3000), with no truth matching;
+  \item measure $w_p$ as in \S\ref{sec:wp}, then delete the extraction, copy and run directory.
+\end{itemize}
+Each phase keeps about 10\,MB (groups, members, $n(z)$, $w_p$). Phases 3000--3012 reuse their
+existing copy \code{g00}. With 8 jobs on pawna the run took about 16\,h, and no phase failed.
+\code{cov\_abacus\_all.py} gives the mean and covariance per sample (30 bins). It also gives the
+joint covariance of each parent sample with its three tertiles (120 bins, Hartlap factor 0.91);
+these are in \code{abacus\_all/plots/cov\_abacus\_all.npz} on pawna.
+\begin{itemize}
+  \item \textbf{Errors and convergence.} The fractional error of $w_p$ for all groups is 16\%
+        (0.01--0.1\,Mpc/h), 20\% (0.1--1), 19\% (1--10) and 36\% (10--40). For selected groups
+        it is 12\%, 9\%, 16\% and 39\%. With 50 phases, $\sigma$ is known to about 15\%
+        (Fig.~\ref{fig:covall}).
+  \item \textbf{The earlier 10 phases $\times$ 5 copies.} Their scatter agrees with the full set
+        for selected groups (0.9--1.0). For all groups it is 0.6--0.8 of the full set at
+        0.1--10\,Mpc/h: ten phases miss the rare events described below. The scatter of copies
+        within one phase is as large as the scatter between phases. Rotated GAMA-size copies of one
+        500\,Mpc/h box are therefore close to independent for this statistic.
+  \item \textbf{Rich low-$z$ clusters.} The error of all groups at 0.1--3\,Mpc/h has a heavy
+        tail. In about 1\% of phases, $w_p$ there is 2--5 times the median. Each such phase
+        holds one rich cluster at $z=0.02$--0.05; in phase 4392 it has 1518 members, with
+        137 groups within 5\,Mpc/h of it. The groups in its infall region each see hundreds of
+        cluster galaxies at 0.3--1\,Mpc/h. The top 100 groups then carry 33--59\% of all pairs
+        in that range, against 10--14\% in a typical phase. The amplitude at 0.3--1\,Mpc/h
+        follows the richest group at $0.02<z<0.06$ (Spearman 0.46; Fig.~\ref{fig:covrich}). That
+        group has 82 members in GAMA, against a mock median of 123; 71\% of phases have a richer
+        one and 5\% one above 500. This is genuine cosmic variance of a very small local volume,
+        not a pipeline failure.
+  \item \textbf{GAMA jackknife against the full mock scatter.} For all groups the ratio is 0.42,
+        0.22, 0.55 and 0.72 in the four ranges. For selected groups it is 0.73, 0.50, 0.73
+        and 0.69. Leaving out the phases with a cluster above 300 members lowers the mock
+        $\sigma$ by at most 45\% (all groups, 0.3--1\,Mpc/h), so the GAMA jackknife stays well
+        below it. The earlier finding that the jackknife is right at 1--40\,Mpc/h compared
+        copies of the same box; between independent phases it is about 30\% low there too.
+  \item \textbf{GAMA $\chi^2$} (T\_r3; PTE is the fraction of phases with a larger
+        leave-one-out $\chi^2$; Fig.~\ref{fig:covchi2}):
+        \begin{itemize}
+          \item all groups: 45 on 30 bins, PTE 0.09;
+          \item all groups at $r_p>0.3$\,Mpc/h: 10 on 18 bins, PTE 0.65;
+          \item selected groups: 34, PTE 0.22; tertiles: PTE 0.04--0.16 (all) and 0.22--0.49
+                (selected);
+          \item joint 120 bins: 166 (PTE 0.07) for all groups, 99 (PTE 0.48) for selected groups.
+        \end{itemize}
+        Leaving out phases with a cluster above 300 members, all groups give 50 (PTE 0.06) and the joint
+        vector 178 (PTE 0.04). The residual tension for all groups is at small scales. At GAMA's
+        redshift mix its small-scale amplitude is 0.8$\sigma$ above the mocks (1.4$\sigma$
+        raw). GAMA is consistent with the mocks everywhere at $r_p>0.3$\,Mpc/h and for
+        selected groups.
+  \item \textbf{Non-Gaussianity.} 8--10\% of the phases exceed the 95th percentile of the
+        $\chi^2$ distribution, rather than 5\%, and the tail reaches $\chi^2\sim$500. Quote the
+        mock PTE rather than the $\chi^2$-distribution probability. The latter gives 0.04 for all
+        groups and 0.003 for the joint vector.
+\end{itemize}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/abacus_all_sigma.png}
+  \caption{Error on $w_p$ relative to all 1298 phases. Blue bands: subsets of 50, 100 and 300
+  phases (16--84\%). Orange: the earlier 10 phases $\times$ 5 copies (solid) and the scatter of
+  copies within a phase (dashed). Black: GAMA jackknife.}
+  \label{fig:covall}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/abacus_all_rich.png}
+  \caption{Left: amplitude of $w_p$ (all groups, 0.3--1\,Mpc/h) against the richest group at
+  $0.02<z<0.06$ in each phase; star: GAMA. Middle and right: $\sigma$ when phases with a richer
+  low-$z$ cluster are left out, and the GAMA jackknife, relative to all phases.}
+  \label{fig:covrich}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/abacus_all_chi2.png}
+  \caption{$\chi^2$ of each phase against the mean of the others (histogram) and the $\chi^2$
+  distribution (curve). Red: GAMA with T\_r3 (solid) and T\_ab3000 (dashed).}
+  \label{fig:covchi2}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/abacus_all_corr.png}
+  \caption{Correlation of $w_p$ across each parent sample and its three tertiles from 1298 phases.}
+  \label{fig:covallcorr}
+\end{figure}
+
 \section{Code changes}\label{sec:speed}
 The \code{fof} crate (0.1.16, MIT) is vendored in \code{src/rust/vendor/fof}; every change is
 listed in its \code{PATCHES.md}.
@@ -1082,7 +1171,9 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
         families: raise the satellite fraction in the HOD fits.
   \item Done: group--galaxy $w_p$ split by environment (\S\ref{sec:wp}); consistent with the
         mocks. Jackknife compared with mock covariance (\S\ref{sec:wpcov}): use mock covariance;
-        next, $w_p$ at matched redshift mix or in redshift bins, and a volume-limited tracer.
+        now from all 1298 AbacusSummit phases (\S\ref{sec:wpcovall}). Next, $w_p$ at matched
+        redshift mix or in redshift bins, and a volume-limited tracer or $z_{\min}=0.05$ to
+        remove the rich-cluster tail.
   \item Extend the ML mass above $\log M\approx14.8$ (larger training area or richness
         extrapolation); train on Sahyadri and Abacus together; parallelise the environment step.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass

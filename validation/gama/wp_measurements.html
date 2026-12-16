@@ -272,9 +272,53 @@ nmock = len(R) - len(pool)                 # independent residuals behind C_mock
 print("mock cov     :", chi2(dv, coarse_cov(C_mock), nmock, 10))
 print("GAMA jackknife:", chi2(dv, coarse_cov(C_jk), 36, 10))</code></pre>
 
+<h3>8d. Covariance from all 1298 AbacusSummit phases (best)</h3>
+<p><code>abacus_all.sh</code> made one GAMA-footprint copy of every AbacusSummit small-box phase,
+grouped it with the AbacusSummit-trained model and measured <code>wp</code> exactly as above. The
+files are <code>abacus_all/wp/ab&lt;phase&gt;_g00.npz</code>, with the same keys as
+<code>wp/&lt;name&gt;.npz</code>; phases 3000–3012 are links to <code>wp/</code>. The group and member
+catalogues are in <code>abacus_all/out/</code>. <code>cov_abacus_all.py</code> writes
+<code>abacus_all/plots/cov_abacus_all.npz</code>, which holds:</p>
+<ul>
+  <li><code>mean_&lt;S&gt;</code>, <code>cov_&lt;S&gt;</code>: each of the eight samples, 30 bins;</li>
+  <li><code>mean_joint_all</code>, <code>cov_joint_all</code> and the same for <code>sel</code>: the parent
+      sample followed by t1, t2 and t3, 120 bins;</li>
+  <li>the same keys with suffix <code>_nmax300</code>: phases whose richest group at
+      0.02 &lt; z &lt; 0.06 has more than 300 members are left out (1100 phases; GAMA's richest has 82);</li>
+  <li><code>phases</code>, <code>nmax_lowz</code>, <code>frac_groups_z_lt_0.1</code>, <code>rp_edges</code>.</li>
+</ul>
+<p>The phases are independent, so no family pooling is needed. With 1298 phases the full 30-bin
+or 120-bin covariance can be inverted (Hartlap factor 0.98 and 0.91).</p>
+<pre><code>c = np.load(f"{W}/abacus_all/plots/cov_abacus_all.npz")
+N = int(c["n_phases"])                     # 1298
+
+# 30 bins, one sample
+S = "all"
+gama = np.load(f"{W}/wp/gama_Tr3.npz")[f"wp_{S}"]
+dv = gama - c[f"mean_{S}"]
+print("chi2 (30 bins):", chi2(dv, c[f"cov_{S}"], N, 30))
+
+# parent + three tertiles together (120 bins)
+g = np.load(f"{W}/wp/gama_Tr3.npz")
+v = np.concatenate([g[f"wp_{k}"] for k in (S, f"{S}_t1", f"{S}_t2", f"{S}_t3")])
+print("chi2 (120 bins):", chi2(v - c[f"mean_joint_{S}"], c[f"cov_joint_{S}"], N, 120))
+
+# the chi^2 tail is heavier than Gaussian: quote the fraction of phases with a larger chi^2
+X = np.array([np.load(f)[f"wp_{S}"] for f in sorted(glob.glob(f"{W}/abacus_all/wp/ab*_g00.npz"))])
+Ci = np.linalg.inv(c[f"cov_{S}"]) * (N - 30 - 2) / (N - 1)
+c2 = np.einsum("ij,jk,ik->i", X - X.mean(0), Ci, X - X.mean(0))
+print("PTE from the mocks:", np.mean(c2 >= chi2(dv, c[f"cov_{S}"], N, 30)))</code></pre>
+<p>Loading 1298 files with <code>np.load</code> in one list comprehension keeps every file open and
+hits the open-file limit. Copy the arrays you need, or use <code>with np.load(f) as z:</code>.</p>
+
 <h2 id="caveats">9. Which covariance to use</h2>
 <div class="note">
-<p><b>Use the mock covariance.</b> The mean jackknife of the copies matches their true scatter
+<p><b>Use the mock covariance from all AbacusSummit phases (§8d).</b> For <code>all</code> groups,
+GAMA's jackknife errors are 0.42, 0.22, 0.55 and 0.72 of it at 0.01–0.1, 0.1–1, 1–10 and 10–40 Mpc/h;
+for <code>sel</code> they are 0.73, 0.50, 0.73 and 0.69. The comparison below is within one family
+(copies of the same boxes). Between independent phases the jackknife is about 30% low even at
+1–40 Mpc/h.</p>
+<p>The mean jackknife of the copies matches their true scatter
 within 15–20% at 1–40 Mpc/h. It is 2–3 times too small below about 0.3 Mpc/h for <code>all</code>
 groups (ratio 0.4–0.7), and 0.6–1.0 for <code>sel</code>.</p>
 <p>The cause is that the whole small-scale part of a catalogue shifts coherently with its redshift
@@ -289,6 +333,13 @@ jackknife reproduces.</p>
         <li><code>all</code>: 26–36 with the mock covariance, 111–139 with the GAMA jackknife;</li>
         <li><code>sel</code>: 7–19 with the mock covariance (consistent).</li>
       </ul></li>
+  <li>With 1298 phases (§8d), GAMA has PTE 0.09 for <code>all</code> (30 bins) and 0.65 for
+      <code>all</code> at r<sub>p</sub> &gt; 0.3 Mpc/h. It has PTE 0.22 for <code>sel</code>, and
+      0.07 and 0.48 for the joint 120-bin vectors.</li>
+  <li>About 1% of phases contain one rich cluster (500–1500 members) at z = 0.02–0.05. Its infall
+      region raises <code>wp_all</code> 2–5 times at 0.3–1 Mpc/h and gives the covariance a heavy tail.
+      This is real cosmic variance of the small local volume. Check results against the
+      <code>_nmax300</code> covariance, or cut <code>--zmin 0.05</code>.</li>
   <li>The copies of one full-sky mock are non-overlapping regions of the same simulation box, so
       they do not sample the box-to-box variance independently. The 10 AbacusSummit phases and the
       three Sahyadri runs do.</li>
@@ -311,9 +362,13 @@ bash wpjk/run_jk.sh;  $PY $R/compare_cov.py wpjk wpjk/plots</code></pre>
 (<code>delta_ex_5</code>; <code>delta_5</code> includes the group's own members), <code>--fgal</code> (5),
 <code>--nrg</code> (400 000) and <code>--seed</code> (1). <code>wp_jk.py</code> also takes
 <code>--nra --ndec</code> (6, 2).</p>
+<pre><code># all AbacusSummit phases: one copy each, group, wp, clean up (about 16 h with 8 jobs; skips done phases)
+bash $R/abacus_all.sh /user/shadab/gama_groups /user/shadab/nessie_prod/env 8 &gt; abacus_all/run.out 2&gt;&amp;1
+$PY $R/cov_abacus_all.py /user/shadab/gama_groups abacus_all/plots</code></pre>
 <p>The redshift-mix diagnostic of §3 is <code>validation/gama/diag/wp_smallscale_zmix.py</code>.
 Results are written up in <code>docs/progress/progress_notes.pdf</code>, sections "Group–galaxy
-cross-correlation and environment" and "Jackknife against mock covariance for w<sub>p</sub>".</p>
+cross-correlation and environment" "Jackknife against mock covariance for w<sub>p</sub>" and "Mock covariance from all 1298
+AbacusSummit phases".</p>
 
 </body>
 </html>
