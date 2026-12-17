@@ -1111,6 +1111,78 @@ these are in \code{abacus\_all/plots/cov\_abacus\_all.npz} on pawna.
   \label{fig:covallcorr}
 \end{figure}
 
+\subsection{$w_p$ with $z_{\min}=0.05$}\label{sec:wpz05}
+Groups and galaxies at $0.02<z<0.05$ are now dropped, which removes the rich-cluster tail of
+\S\ref{sec:wpcovall}. Binning, tertiles and randoms are unchanged ($r_p$ 0.01--40\,Mpc/h in 30
+bins, $\pi<40$\,Mpc/h). Everything was re-measured:
+\begin{itemize}
+  \item GAMA and the 112 GAMA-footprint copies, $w_p$ and jackknife;
+  \item one copy of each of the 1298 AbacusSummit phases.
+\end{itemize}
+The driver is \code{validation/gama/run\_wp\_zmin.sh WORK ENV 0.05 \_z05 4}, about 4\,h on pawna;
+none of the 1514 jobs failed. Outputs are in \code{wp\_z05/}, \code{wpjk\_z05/} and
+\code{abacus\_all/wp\_z05/}, with plots in the same layout as before. In GAMA the cut removes 504
+of 18\,969 groups and 2\% of galaxies.
+\begin{itemize}
+  \item \textbf{Errors.} For all groups the fractional error at 0.1--1\,Mpc/h halves, from 20\%
+        to 10\%; at 1--10\,Mpc/h it drops from 19\% to 16\%. Other scales and the selected
+        groups barely change. The heavy tail is gone:
+        \begin{itemize}
+          \item the 10 phases $\times$ 5 copies now agree with all 1298 phases (0.88--1.06);
+          \item the amplitude at 0.3--1\,Mpc/h no longer follows the richest group at $z<0.06$
+                (Spearman 0.15, was 0.46);
+          \item leaving out phases with a rich cluster changes nothing.
+        \end{itemize}
+        The $\chi^2$ tail stays a little heavy: 7--11\% of phases are above the 95th percentile.
+  \item \textbf{Jackknife.} With the tail gone, the GAMA jackknife is a little closer to the
+        mock errors but still well below them (Fig.~\ref{fig:z05sig}). For all groups the ratio
+        is 0.45, 0.44, 0.65 and 0.73 in the four $r_p$ ranges; for selected groups it is 0.82,
+        0.51, 0.82 and 0.68. Use the mock covariance.
+  \item \textbf{GAMA against the mocks} (Fig.~\ref{fig:z05wp}). The GAMA/mock ratio is almost
+        unchanged: 1.33, 0.93, 1.05 and 1.66 for all groups (1.37, 0.93, 1.06 and 1.67 with
+        $z_{\min}=0.02$). The small-scale excess is therefore not driven by the $z<0.05$ volume.
+        It sits in the low- and middle-density tertiles (1.48 and 1.42 at 0.01--0.1\,Mpc/h)
+        rather than the high one (1.18). Selected groups match better (1.09; low tertile 1.25,
+        high tertile 1.03).
+  \item \textbf{$\chi^2$ with the 1298-phase covariance} (Fig.~\ref{fig:z05chi2}; mock PTE).
+        Because the errors shrink, the small-scale excess becomes more significant.
+        \begin{itemize}
+          \item all groups: 56 on 30 bins, PTE 0.05 (was 0.09); joint 120 bins: 178, PTE 0.05;
+          \item all groups at $r_p>0.3$\,Mpc/h: 14 on 18 bins, PTE 0.52;
+          \item selected groups: 36, PTE 0.20; selected joint: 118, PTE 0.27;
+          \item tertiles: all groups 0.03--0.12, selected groups 0.15--0.65.
+        \end{itemize}
+        At GAMA's redshift mix its small-scale amplitude ($r_p<0.2$\,Mpc/h) is $1.7\sigma$
+        above the mocks. GAMA has 11.2\% of groups at $z<0.1$, against a mock median of 12.3\%.
+\end{itemize}
+Conclusion: $z_{\min}=0.05$ gives a cleaner, near-Gaussian covariance at a cost of 3\% of the
+groups. Use it as the default. GAMA agrees with the mocks at $r_p>0.1$\,Mpc/h and for selected
+groups. The remaining difference is about 30--45\% more galaxies within 0.1\,Mpc/h of small
+groups in low-density regions. That points to close-pair physics: the satellite fraction or
+radial profile of faint groups, or GAMA close-pair or blending systematics (0.1\,Mpc/h is about
+30\,arcsec at $z=0.2$). It is consistent with GAMA being more grouped than the mocks
+(\S\ref{sec:gama}).
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gama_wp_z05.png}
+  \caption{Group--galaxy $w_p$ at $0.05<z<0.4$: GAMA (black) and the GAMA-footprint copies of
+  each mock family (bands: 16--84\%), with tertile/parent ratios.}
+  \label{fig:z05wp}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/abacus_z05_sigma.png}
+  \caption{As Fig.~\ref{fig:covall} for $z_{\min}=0.05$.}
+  \label{fig:z05sig}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/abacus_z05_chi2.png}
+  \caption{As Fig.~\ref{fig:covchi2} for $z_{\min}=0.05$.}
+  \label{fig:z05chi2}
+\end{figure}
+
 \section{Code changes}\label{sec:speed}
 The \code{fof} crate (0.1.16, MIT) is vendored in \code{src/rust/vendor/fof}; every change is
 listed in its \code{PATCHES.md}.
@@ -1171,9 +1243,10 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
         families: raise the satellite fraction in the HOD fits.
   \item Done: group--galaxy $w_p$ split by environment (\S\ref{sec:wp}); consistent with the
         mocks. Jackknife compared with mock covariance (\S\ref{sec:wpcov}): use mock covariance;
-        now from all 1298 AbacusSummit phases (\S\ref{sec:wpcovall}). Next, $w_p$ at matched
-        redshift mix or in redshift bins, and a volume-limited tracer or $z_{\min}=0.05$ to
-        remove the rich-cluster tail.
+        now from all 1298 AbacusSummit phases (\S\ref{sec:wpcovall}); $z_{\min}=0.05$
+        removes the rich-cluster tail (\S\ref{sec:wpz05}). Next: the remaining GAMA excess at
+        $r_p<0.1$\,Mpc/h around low-density small groups. Test it with $w_p$ in redshift bins, a
+        volume-limited tracer and a higher satellite fraction in the HOD.
   \item Extend the ML mass above $\log M\approx14.8$ (larger training area or richness
         extrapolation); train on Sahyadri and Abacus together; parallelise the environment step.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass

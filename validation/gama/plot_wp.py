@@ -38,6 +38,7 @@ gama = {T: dict(np.load(f"{D}/gama_T{T}.npz", allow_pickle=True)) for T in ("r3"
 fams = [f for f in col if f in mocks]
 ref = gama.get("r3") or next(iter(mocks.values()))[0]
 E = ref["rp_edges"]; rp = np.sqrt(E[1:] * E[:-1])
+ZMIN = json.loads(str(ref["meta"])).get("zmin", 0.02)
 print({f: len(v) for f, v in mocks.items()}, list(gama))
 
 
@@ -82,7 +83,7 @@ for row, (p, ptxt) in enumerate(samples):
             rx.set_ylim(-1.0, 3.0)
         if j == 0:
             ax.legend(fontsize=7)
-fig.suptitle(r"group–galaxy $w_p(r_p)$, $\pi_{max}$ = 40 Mpc/h, 0.02 < z < 0.4; bands: 16–84% of the GAMA-footprint "
+fig.suptitle(r"group–galaxy $w_p(r_p)$, $\pi_{max}$ = 40 Mpc/h, " + f"{ZMIN:g}" + r" < z < 0.4; bands: 16–84% of the GAMA-footprint "
              r"mock copies; tertiles of $\delta_{ex,5}$ at fixed z", fontsize=11)
 fig.tight_layout(); fig.savefig(f"{O}/fig_wp.png", dpi=120); plt.close(fig)
 
@@ -106,7 +107,7 @@ fig.tight_layout(); fig.savefig(f"{O}/fig_wp_tertiles.png", dpi=130); plt.close(
 # read the group catalogues themselves (per-group redshifts): CAT/out/{gama,mocks/*}
 import pyarrow.parquet as pq  # noqa: E402
 CAT = sys.argv[3].rstrip("/") if len(sys.argv) > 3 else os.path.dirname(D)
-ZB = [(0.02, 0.1), (0.1, 0.2), (0.2, 0.3), (0.3, 0.4)]
+ZB = [(ZMIN, 0.1), (0.1, 0.2), (0.2, 0.3), (0.3, 0.4)]
 hb = np.linspace(-1.0, 1.4, 33)          # log10(1 + delta)
 xb = 0.5 * (hb[1:] + hb[:-1])
 cols = ["z", "n_mem", "selected", "delta_5", "delta_ex_5", "pct_5"]
@@ -114,7 +115,7 @@ cols = ["z", "n_mem", "selected", "delta_5", "delta_ex_5", "pct_5"]
 
 def hists(path):
     g = pq.read_table(path, columns=cols).to_pandas()
-    g = g[(g.n_mem >= 2) & (g.z > 0.02) & (g.z < 0.4)]
+    g = g[(g.n_mem >= 2) & (g.z > ZMIN) & (g.z < 0.4)]
     out = {}
     for s, m in (("all", np.ones(len(g), bool)), ("sel", g.selected.values.astype(bool))):
         for a_, b_ in ZB:

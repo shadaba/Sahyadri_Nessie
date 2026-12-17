@@ -1,6 +1,8 @@
 """Mock covariance of the group-galaxy wp from one GAMA-like copy per AbacusSummit small-box phase.
 
-    python cov_abacus_all.py WORK OUT_DIR
+    python cov_abacus_all.py WORK OUT_DIR [TAG]
+
+TAG (e.g. _z05) selects the measurement directories wp{TAG}, wpjk{TAG} and abacus_all/wp{TAG}.
 
 Inputs: WORK/abacus_all/wp/ab<phase>_g00.npz (abacus_all.sh), the 50 five-copies-per-phase files in
 WORK/wp/ab*_g*.npz, GAMA WORK/wp/gama_T{r3,ab3000}.npz and its jackknife WORK/wpjk/gama_Tr3.npz.
@@ -27,13 +29,14 @@ import numpy as np
 from scipy import stats
 
 W, O = sys.argv[1].rstrip("/"), sys.argv[2]
+TAG = sys.argv[3] if len(sys.argv) > 3 else ""
 os.makedirs(O, exist_ok=True)
 import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 SAMPLES = ["all", "all_t1", "all_t2", "all_t3", "sel", "sel_t1", "sel_t2", "sel_t3"]
-files = sorted(glob.glob(f"{W}/abacus_all/wp/ab*_g00.npz"))
+files = sorted(glob.glob(f"{W}/abacus_all/wp{TAG}/ab*_g00.npz"))
 def npz(f):
     with np.load(f) as z:
         return {k: z[k] for k in z.files}
@@ -45,13 +48,13 @@ N = len(D)
 E = D[0]["rp_edges"]; rp = np.sqrt(E[1:] * E[:-1]); NB = len(rp)
 X = {s: np.array([d[f"wp_{s}"] for d in D]) for s in SAMPLES}
 ZF = np.array([d["nz_all"][:5].sum() / d["nz_all"].sum() for d in D])     # fraction of groups at z < 0.1
-G = {T: np.load(f"{W}/wp/gama_T{T}.npz") for T in ("r3", "ab3000")}
-GJ = np.load(f"{W}/wpjk/gama_Tr3.npz")
+G = {T: np.load(f"{W}/wp{TAG}/gama_T{T}.npz") for T in ("r3", "ab3000")}
+GJ = np.load(f"{W}/wpjk{TAG}/gama_Tr3.npz")
 print(f"{N} phases")
 
 # earlier set: 10 phases x 5 copies
 old = {}
-for f in sorted(glob.glob(f"{W}/wp/ab*_g[0-9][0-9].npz")):
+for f in sorted(glob.glob(f"{W}/wp{TAG}/ab*_g[0-9][0-9].npz")):
     old.setdefault(os.path.basename(f)[:6], []).append(npz(f))
 
 

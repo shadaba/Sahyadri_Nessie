@@ -36,6 +36,12 @@
 how to load them and build a covariance in Python.<br>
 Code: branch <code>sahyadri-validation</code>, <code>validation/gama/</code>.
 Data: pawna, <code>/user/shadab/gama_groups/</code>.</p>
+<div class="note"><p><b>New:</b> every measurement also exists with groups and galaxies at
+0.05 &lt; z &lt; 0.4 (directories with suffix <code>_z05</code>). This removes a heavy tail in the mock
+covariance caused by rare rich clusters at z &lt; 0.05, and is the recommended version; see
+<a href="#z05">§11</a>. Everything else in this guide applies unchanged with <code>wp</code> →
+<code>wp_z05</code>, <code>wpjk</code> → <code>wpjk_z05</code> and <code>abacus_all/wp</code> →
+<code>abacus_all/wp_z05</code>.</p></div>
 
 <nav><ol>
   <li><a href="#what">What is measured</a></li>
@@ -48,6 +54,7 @@ Data: pawna, <code>/user/shadab/gama_groups/</code>.</p>
   <li><a href="#cov">Building covariances</a></li>
   <li><a href="#caveats">Which covariance to use</a></li>
   <li><a href="#rerun">Re-running</a></li>
+  <li><a href="#z05">z<sub>min</sub> = 0.05 version (recommended)</a></li>
 </ol></nav>
 
 <h2 id="what">1. What is measured</h2>
@@ -134,6 +141,9 @@ normalised by the size of each subsample.</p>
   <tr><td><code>wpjk/&lt;name&gt;.npz</code></td><td>w<sub>p</sub> and its 36 delete-one jackknife estimates (112 files, 9 MB)</td></tr>
   <tr><td><code>wp/plots/</code></td><td><code>fig_wp.png</code>, <code>fig_wp_tertiles.png</code>, <code>fig_delta.png</code>, <code>fig_redshift.png</code>, <code>summary_wp.json</code></td></tr>
   <tr><td><code>wpjk/plots/</code></td><td><code>fig_cov_sigma.png</code>, <code>fig_cov_corr.png</code>, <code>summary_cov.json</code></td></tr>
+  <tr><td><code>abacus_all/wp/ab&lt;phase&gt;_g00.npz</code></td><td>one copy of each of the 1298 AbacusSummit phases (§8d)</td></tr>
+  <tr><td><code>abacus_all/plots/</code></td><td><code>cov_abacus_all.npz</code> and the covariance figures (§8d)</td></tr>
+  <tr><td><code>wp_z05/</code>, <code>wpjk_z05/</code>, <code>abacus_all/wp_z05/</code>, <code>abacus_all/plots_z05/</code></td><td>the same with z<sub>min</sub> = 0.05 (§11)</td></tr>
   <tr><td><code>wp/old_rp0.1/</code></td><td>earlier run with r<sub>p</sub> from 0.1 Mpc/h (superseded)</td></tr>
   <tr><td><code>out/gama/</code>, <code>out/mocks/&lt;mock&gt;/</code></td><td>the group and member catalogues that were measured (<code>*_groups.parquet</code>, <code>*_members.parquet</code>)</td></tr>
 </table>
@@ -369,6 +379,48 @@ $PY $R/cov_abacus_all.py /user/shadab/gama_groups abacus_all/plots</code></pre>
 Results are written up in <code>docs/progress/progress_notes.pdf</code>, sections "Group–galaxy
 cross-correlation and environment" "Jackknife against mock covariance for w<sub>p</sub>" and "Mock covariance from all 1298
 AbacusSummit phases".</p>
+
+<h2 id="z05">11. z<sub>min</sub> = 0.05 version (recommended)</h2>
+<p>Identical to the above (r<sub>p</sub> 0.01–40 Mpc/h in 30 log bins, π &lt; 40 Mpc/h, tertiles at
+fixed z), but groups and galaxies at 0.02 &lt; z &lt; 0.05 are dropped. In GAMA this removes 504 of
+18 969 groups and 2% of galaxies. The file keys are the same; <code>meta["zmin"]</code> is 0.05.</p>
+<table>
+  <tr><th>Path</th><th>Contents</th></tr>
+  <tr><td><code>wp_z05/&lt;name&gt;.npz</code>, <code>wp_z05/plots/</code></td><td>GAMA and the 112 GAMA-footprint copies</td></tr>
+  <tr><td><code>wpjk_z05/&lt;name&gt;.npz</code>, <code>wpjk_z05/plots/</code></td><td>their 36-region jackknife</td></tr>
+  <tr><td><code>abacus_all/wp_z05/ab&lt;phase&gt;_g00.npz</code></td><td>1298 AbacusSummit phases</td></tr>
+  <tr><td><code>abacus_all/plots_z05/cov_abacus_all.npz</code></td><td>mean and covariance (same keys as §8d)</td></tr>
+</table>
+<pre><code>c = np.load(f"{W}/abacus_all/plots_z05/cov_abacus_all.npz")
+g = np.load(f"{W}/wp_z05/gama_Tr3.npz")
+dv = g["wp_all"] - c["mean_all"]
+print(chi2(dv, c["cov_all"], int(c["n_phases"]), 30))</code></pre>
+<p>What changes compared with z<sub>min</sub> = 0.02:</p>
+<ul>
+  <li><b>Errors.</b> For <code>all</code> groups at 0.1–1 Mpc/h the error halves (from 20% to 10%) and the
+      heavy tail is gone. The 10 phases × 5 copies now agree with all 1298 phases. The error no longer
+      depends on the richest low-z cluster (Spearman 0.15, was 0.46). Errors for <code>sel</code> are
+      almost unchanged.</li>
+  <li><b>Jackknife.</b> The GAMA jackknife is still too small. Relative to the mock errors it is
+      0.45, 0.44, 0.65 and 0.73 for <code>all</code> at 0.01–0.1, 0.1–1, 1–10 and 10–40 Mpc/h, and
+      0.82, 0.51, 0.82 and 0.68 for <code>sel</code>. Use the mock covariance.</li>
+  <li><b>GAMA/mock ratio.</b> Almost the same as before: 1.33, 0.93, 1.05 and 1.66 for <code>all</code>.
+      The small-scale excess is not from z &lt; 0.05. It sits in the low- and middle-density
+      tertiles (1.48 and 1.42 at r<sub>p</sub> &lt; 0.1 Mpc/h), against 1.18 in the high one.</li>
+  <li><b>GAMA χ²</b> with the 1298-phase covariance (PTE = fraction of phases with a larger χ²):
+      <ul>
+        <li><code>all</code>: 56 on 30 bins, PTE 0.05; joint 120 bins: 178, PTE 0.05;</li>
+        <li><code>all</code> at r<sub>p</sub> &gt; 0.3 Mpc/h: 14 on 18 bins, PTE 0.52;</li>
+        <li><code>sel</code>: 36, PTE 0.20; joint: 118, PTE 0.27.</li>
+      </ul>
+      The excess within 0.1 Mpc/h of small groups in low-density regions is now the one feature
+      that differs, at about 2σ.</li>
+  <li>7–11% of phases still exceed the 95th percentile of the χ² distribution. Quote the mock PTE.</li>
+</ul>
+<pre><code># re-run everything for another zmin (about 4 h on pawna with 4 jobs; skips existing files)
+bash $R/run_wp_zmin.sh /user/shadab/gama_groups /user/shadab/nessie_prod/env 0.05 _z05 4
+# it ends with plot_wp.py, compare_cov.py and cov_abacus_all.py WORK OUT _z05</code></pre>
+<p>Write-up: <code>docs/progress/progress_notes.pdf</code>, section "w<sub>p</sub> with z<sub>min</sub> = 0.05".</p>
 
 </body>
 </html>
