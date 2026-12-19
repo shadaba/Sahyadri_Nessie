@@ -23,10 +23,10 @@
   table { border-collapse:collapse; width:100%; margin:.8rem 0 1.2rem; font-size:14.5px; }
   th, td { text-align:left; vertical-align:top; padding:.4rem .6rem; border-bottom:1px solid var(--rule); }
   th { font-weight:600; color:var(--muted); }
-  td:first-child code { white-space:nowrap; }
+  td code, .dl-files code { overflow-wrap:break-word; }
   .note { border-left:3px solid var(--accent); padding:.3rem .9rem; margin:1rem 0; color:var(--ink); }
   nav ol { columns:2; padding-left:1.2rem; }
-  a { color:var(--accent); }
+  a { color:var(--accent); overflow-wrap:anywhere; }
   a code { color:var(--accent); }
   figure { margin:1.2rem 0 1.6rem; }
   figure img { width:100%; height:auto; border:1px solid var(--rule); border-radius:4px; background:#fff; }
@@ -34,7 +34,34 @@
   details { margin:.6rem 0 1rem; }
   summary { cursor:pointer; color:var(--accent); }
   .files { columns:3; font-size:13px; line-height:1.7; padding-left:1.1rem; }
-  .dl td:first-child { white-space:nowrap; }
+  .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; margin:.8rem 0 1.2rem; }
+  .tablewrap table { margin:0; }
+  .dl { margin:.8rem 0 1.4rem; border-top:1px solid var(--rule); }
+  .dl-head { font-weight:600; margin:1rem 0 .1rem; font-size:15px; }
+  .dl-row { display:grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap:.3rem 1.2rem;
+            padding:.55rem 0; border-bottom:1px solid var(--rule); font-size:14.5px; }
+  .dl-files { display:flex; flex-direction:column; gap:.2rem; }
+  .dl-files a code { font-size:13px; }
+  @media (max-width: 720px) {
+    body { font-size:15px; margin:1.2rem auto; padding:0 .9rem; }
+    h1 { font-size:1.4rem; }
+    nav ol { columns:1; }
+    .files { columns:1; }
+    .dl-row { grid-template-columns: 1fr; }
+    .dl-desc { color:var(--muted); }
+    table { font-size:13.5px; }
+    th, td { padding:.35rem .4rem; }
+    /* stack table rows: one cell per line, labelled with its column header */
+    .tablewrap table, .tablewrap tbody, .tablewrap tr, .tablewrap td { display:block; width:auto; }
+    .tablewrap tr:first-child { display:none; }
+    .tablewrap tr { border-bottom:1px solid var(--rule); padding:.4rem 0; }
+    .tablewrap td { border:none; padding:.1rem 0; }
+    .tablewrap td[data-label]::before { content:attr(data-label) ": "; color:var(--muted); font-size:12.5px; }
+    .tablewrap td:first-child::before { content:none; }
+    .tablewrap td:first-child { font-weight:500; }
+    pre { font-size:12.5px; }
+  }
+  @media (min-width: 721px) and (max-width: 980px) { .files { columns:2; } }
 </style>
 </head>
 <body>
@@ -63,28 +90,27 @@ all 1298 AbacusSummit phases at 0.05 &lt; z &lt; 0.4; use it with the measuremen
 <p>All files below are for 0.05 &lt; z &lt; 0.4 (recommended) unless marked. Each w<sub>p</sub> file
 holds all eight samples: <code>all</code> and <code>sel</code> (the selected groups) and the three density tertiles of each.
 The covariance files say which samples they cover.</p>
-<table class="dl">
-  <tr><th>File</th><th>What it is</th></tr>
-  <tr><td colspan="2"><b>Selected groups</b> (recommended for science use)</td></tr>
-  <tr><td><a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>abacus_all/plots/cov_sel_joint_z05.npz</code></a></td><td><b>Selected groups and their three density tertiles</b>
+<div class="dl">
+<div class="dl-head"><b>Selected groups</b> (recommended for science use)</div>
+<div class="dl-row"><div class="dl-files"><a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>abacus_all/plots/cov_sel_joint_z05.npz</code></a></div><div class="dl-desc"><b>Selected groups and their three density tertiles</b>
       (<code>sel, sel_t1, sel_t2, sel_t3</code>): mean, covariance with all cross-covariances (120 × 120), and
-      GAMA's data vector in the same order (§8e)</td></tr>
-  <tr><td colspan="2"><b>All samples together</b></td></tr>
-  <tr><td><a href="abacus_all/plots/cov_full_z05.npz"><code>abacus_all/plots/cov_full_z05.npz</code></a></td><td><b>Full covariance</b> of all eight samples
+      GAMA's data vector in the same order (§8e)</div></div>
+<div class="dl-head"><b>All samples together</b></div>
+<div class="dl-row"><div class="dl-files"><a href="abacus_all/plots/cov_full_z05.npz"><code>abacus_all/plots/cov_full_z05.npz</code></a></div><div class="dl-desc"><b>Full covariance</b> of all eight samples
       (<code>all, all_t1, all_t2, all_t3, sel, sel_t1, sel_t2, sel_t3</code>): 240 × 240, including the
-      all × sel cross-covariance, with GAMA's data vector (§8e)</td></tr>
-  <tr><td><a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>abacus_all/plots/cov_abacus_all_z05.npz</code></a></td><td>per-sample covariances (30 bins each), the two 120-bin parent + tertile blocks,
-      and the <code>_nmax300</code> variants (§8d, §11)</td></tr>
-  <tr><td colspan="2"><b>GAMA measurements and summaries</b></td></tr>
-  <tr><td><a href="wp_z05/gama_Tr3.npz"><code>wp_z05/gama_Tr3.npz</code></a>, <a href="wp_z05/gama_Tab3000.npz"><code>wp_z05/gama_Tab3000.npz</code></a></td><td>GAMA w<sub>p</sub> of all eight samples, with the two mass models
-      (<code>gama_Tr3</code> is the main one); keys in §6</td></tr>
-  <tr><td><a href="wpjk_z05/gama_Tr3.npz"><code>wpjk_z05/gama_Tr3.npz</code></a>, <a href="wpjk_z05/gama_Tab3000.npz"><code>wpjk_z05/gama_Tab3000.npz</code></a></td><td>GAMA jackknife (for checks only; it underestimates the errors, §9)</td></tr>
-  <tr><td><a href="abacus_all/plots/summary_cov_all_z05.json"><code>abacus_all/plots/summary_cov_all_z05.json</code></a>, <a href="wp_z05/plots/summary_wp.json"><code>wp_z05/plots/summary_wp.json</code></a></td><td>errors, jackknife ratios, GAMA χ² and PTE; GAMA/mock ratios per family</td></tr>
-  <tr><td colspan="2"><b>0.02 &lt; z &lt; 0.4</b> (goes with <code>wp/</code>; has the rich-cluster tail)</td></tr>
-  <tr><td><a href="abacus_all/plots/cov_sel_joint.npz"><code>abacus_all/plots/cov_sel_joint.npz</code></a>, <a href="abacus_all/plots/cov_full.npz"><code>abacus_all/plots/cov_full.npz</code></a>, <a href="abacus_all/plots/cov_abacus_all.npz"><code>abacus_all/plots/cov_abacus_all.npz</code></a></td><td>the same three covariance files</td></tr>
-  <tr><td colspan="2"><b>Group catalogue comparison</b></td></tr>
-  <tr><td><a href="compare/summary.json"><code>compare/summary.json</code></a>, <a href="compare/gama_Tr3_vs_g3c.csv"><code>compare/gama_Tr3_vs_g3c.csv</code></a></td><td>GAMA against the mocks, and every G3C group matched to Nessie (§12)</td></tr>
-</table>
+      all × sel cross-covariance, with GAMA's data vector (§8e)</div></div>
+<div class="dl-row"><div class="dl-files"><a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>abacus_all/plots/cov_abacus_all_z05.npz</code></a></div><div class="dl-desc">per-sample covariances (30 bins each), the two 120-bin parent + tertile blocks,
+      and the <code>_nmax300</code> variants (§8d, §11)</div></div>
+<div class="dl-head"><b>GAMA measurements and summaries</b></div>
+<div class="dl-row"><div class="dl-files"><a href="wp_z05/gama_Tr3.npz"><code>wp_z05/gama_Tr3.npz</code></a><a href="wp_z05/gama_Tab3000.npz"><code>wp_z05/gama_Tab3000.npz</code></a></div><div class="dl-desc">GAMA w<sub>p</sub> of all eight samples, with the two mass models
+      (<code>gama_Tr3</code> is the main one); keys in §6</div></div>
+<div class="dl-row"><div class="dl-files"><a href="wpjk_z05/gama_Tr3.npz"><code>wpjk_z05/gama_Tr3.npz</code></a><a href="wpjk_z05/gama_Tab3000.npz"><code>wpjk_z05/gama_Tab3000.npz</code></a></div><div class="dl-desc">GAMA jackknife (for checks only; it underestimates the errors, §9)</div></div>
+<div class="dl-row"><div class="dl-files"><a href="abacus_all/plots/summary_cov_all_z05.json"><code>abacus_all/plots/summary_cov_all_z05.json</code></a><a href="wp_z05/plots/summary_wp.json"><code>wp_z05/plots/summary_wp.json</code></a></div><div class="dl-desc">errors, jackknife ratios, GAMA χ² and PTE; GAMA/mock ratios per family</div></div>
+<div class="dl-head"><b>0.02 &lt; z &lt; 0.4</b> (goes with <code>wp/</code>; has the rich-cluster tail)</div>
+<div class="dl-row"><div class="dl-files"><a href="abacus_all/plots/cov_sel_joint.npz"><code>abacus_all/plots/cov_sel_joint.npz</code></a><a href="abacus_all/plots/cov_full.npz"><code>abacus_all/plots/cov_full.npz</code></a><a href="abacus_all/plots/cov_abacus_all.npz"><code>abacus_all/plots/cov_abacus_all.npz</code></a></div><div class="dl-desc">the same three covariance files</div></div>
+<div class="dl-head"><b>Group catalogue comparison</b></div>
+<div class="dl-row"><div class="dl-files"><a href="compare/summary.json"><code>compare/summary.json</code></a><a href="compare/gama_Tr3_vs_g3c.csv"><code>compare/gama_Tr3_vs_g3c.csv</code></a></div><div class="dl-desc">GAMA against the mocks, and every G3C group matched to Nessie (§12)</div></div>
+</div>
 <p>The per-catalogue files are listed in <a href="#files">§5</a>, and the figures are shown in the
 sections they belong to (<a href="#figs">§13</a> lists all of them).</p>
 
@@ -119,14 +145,14 @@ same footprint and selection:</p>
         <li>AbacusSummit phases 3000–3005, 3007, 3009, 3011, 3012: 5 copies each, 50 in all.</li>
       </ul></li>
 </ul>
-<table>
+<div class="tablewrap"><table>
   <tr><th>Sample</th><th>Definition</th><th>Size in GAMA</th></tr>
-  <tr><td>galaxies</td><td>every target in the members file, 0.02 &lt; z &lt; 0.4 (flux limited)</td><td>171 218</td></tr>
-  <tr><td><code>all</code></td><td>groups with <code>n_mem</code> ≥ 2, 0.02 &lt; z &lt; 0.4</td><td>18 969</td></tr>
-  <tr><td><code>sel</code></td><td><code>selected</code> groups: n ≥ 5, log M<sub>ML</sub> ≥ 13, p<sub>good</sub> ≥ 0.4</td><td>1 207</td></tr>
-  <tr><td><code>*_t1, _t2, _t3</code></td><td>lowest, middle and highest third of <code>delta_ex_5</code>
-      within the parent, set at fixed redshift (§3)</td><td>≈ 6 300 / 400 each</td></tr>
-</table>
+  <tr><td data-label="Sample">galaxies</td><td data-label="Definition">every target in the members file, 0.02 &lt; z &lt; 0.4 (flux limited)</td><td data-label="Size in GAMA">171 218</td></tr>
+  <tr><td data-label="Sample"><code>all</code></td><td data-label="Definition">groups with <code>n_mem</code> ≥ 2, 0.02 &lt; z &lt; 0.4</td><td data-label="Size in GAMA">18 969</td></tr>
+  <tr><td data-label="Sample"><code>sel</code></td><td data-label="Definition"><code>selected</code> groups: n ≥ 5, log M<sub>ML</sub> ≥ 13, p<sub>good</sub> ≥ 0.4</td><td data-label="Size in GAMA">1 207</td></tr>
+  <tr><td data-label="Sample"><code>*_t1, _t2, _t3</code></td><td data-label="Definition">lowest, middle and highest third of <code>delta_ex_5</code>
+      within the parent, set at fixed redshift (§3)</td><td data-label="Size in GAMA">≈ 6 300 / 400 each</td></tr>
+</table></div>
 <p><code>delta_ex_5</code> is the 5 Mpc/h overdensity around the group, excluding its own members,
 so the split measures surroundings rather than richness. Group positions are the group centres;
 for 98% of groups that is exactly the brightest member's position.</p>
@@ -136,16 +162,16 @@ for 98% of groups that is exactly the brightest member's position.</p>
 D = data, R = randoms):</p>
 <pre><code>xi(rp, pi) = [ DgDG - DgRG - RgDG + RgRG ] / RgRG
 wp(rp)     = 2 * sum_{pi < 40} xi(rp, pi) * (1 Mpc/h)</code></pre>
-<table>
+<div class="tablewrap"><table>
   <tr><th>Setting</th><th>Value</th></tr>
-  <tr><td>r<sub>p</sub> bins</td><td>30 logarithmic bins, edges <code>np.logspace(-2, log10(40), 31)</code>, 0.01–40 Mpc/h</td></tr>
-  <tr><td>π</td><td>0–40 Mpc/h in 1 Mpc/h bins (π<sub>max</sub> = 40)</td></tr>
-  <tr><td>distances</td><td>comoving, Mpc/h, flat ΛCDM with Ω<sub>m</sub> = 0.3138</td></tr>
-  <tr><td>pair counter</td><td>Corrfunc 2.5.3, <code>DDrppi_mocks</code></td></tr>
-  <tr><td>galaxy randoms</td><td>5 × N<sub>gal</sub>, uniform over the three GAMA rectangles; z drawn from the galaxies</td></tr>
-  <tr><td>group randoms</td><td>max(400 000, 30 × N<sub>groups</sub>) per parent sample; z drawn from that parent's groups</td></tr>
-  <tr><td>random seed</td><td>1 (fixed, so reruns are identical)</td></tr>
-</table>
+  <tr><td data-label="Setting">r<sub>p</sub> bins</td><td data-label="Value">30 logarithmic bins, edges <code>np.logspace(-2, log10(40), 31)</code>, 0.01–40 Mpc/h</td></tr>
+  <tr><td data-label="Setting">π</td><td data-label="Value">0–40 Mpc/h in 1 Mpc/h bins (π<sub>max</sub> = 40)</td></tr>
+  <tr><td data-label="Setting">distances</td><td data-label="Value">comoving, Mpc/h, flat ΛCDM with Ω<sub>m</sub> = 0.3138</td></tr>
+  <tr><td data-label="Setting">pair counter</td><td data-label="Value">Corrfunc 2.5.3, <code>DDrppi_mocks</code></td></tr>
+  <tr><td data-label="Setting">galaxy randoms</td><td data-label="Value">5 × N<sub>gal</sub>, uniform over the three GAMA rectangles; z drawn from the galaxies</td></tr>
+  <tr><td data-label="Setting">group randoms</td><td data-label="Value">max(400 000, 30 × N<sub>groups</sub>) per parent sample; z drawn from that parent's groups</td></tr>
+  <tr><td data-label="Setting">random seed</td><td data-label="Value">1 (fixed, so reruns are identical)</td></tr>
+</table></div>
 <p>Each tertile uses its parent's group randoms: DgRG and RgRG are counted once per parent, then
 normalised by the size of each subsample.</p>
 
@@ -184,26 +210,26 @@ normalised by the size of each subsample.</p>
 <p>All on pawna under <code>/user/shadab/gama_groups/</code>, and on the web copy at the same
 relative paths. The web server does not list folders, so every file is linked individually below.
 Folders marked <i>pawna only</i> are not on the web copy.</p>
-<table>
+<div class="tablewrap"><table>
   <tr><th>Path</th><th>Contents</th></tr>
-  <tr><td><code>wp/&lt;name&gt;.npz</code></td><td>w<sub>p</sub>, pair counts, n(z) and per-group overdensities (112 files, 75 MB)</td></tr>
-  <tr><td><code>wpjk/&lt;name&gt;.npz</code></td><td>w<sub>p</sub> and its 36 delete-one jackknife estimates (112 files, 9 MB)</td></tr>
-  <tr><td><code>wp/plots/</code></td><td><a href="wp/plots/fig_wp.png"><code>fig_wp.png</code></a>, <a href="wp/plots/fig_wp_tertiles.png"><code>fig_wp_tertiles.png</code></a>, <a href="wp/plots/fig_delta.png"><code>fig_delta.png</code></a>, <a href="wp/plots/fig_redshift.png"><code>fig_redshift.png</code></a>, <a href="wp/plots/summary_wp.json"><code>summary_wp.json</code></a></td></tr>
-  <tr><td><code>wpjk/plots/</code></td><td><a href="wpjk/plots/fig_cov_sigma.png"><code>fig_cov_sigma.png</code></a>, <a href="wpjk/plots/fig_cov_corr.png"><code>fig_cov_corr.png</code></a>, <a href="wpjk/plots/summary_cov.json"><code>summary_cov.json</code></a></td></tr>
-  <tr><td><code>abacus_all/wp/ab&lt;phase&gt;_g00.npz</code></td><td>one copy of each of the 1298 AbacusSummit phases (§8d; 416 MB, <i>pawna only</i>)</td></tr>
-  <tr><td><code>abacus_all/plots/</code></td><td><a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>cov_sel_joint_z05.npz</code></a> (<b>selected groups + tertiles, recommended</b>, §8e),
+  <tr><td data-label="Path"><code>wp/&lt;name&gt;.npz</code></td><td data-label="Contents">w<sub>p</sub>, pair counts, n(z) and per-group overdensities (112 files, 75 MB)</td></tr>
+  <tr><td data-label="Path"><code>wpjk/&lt;name&gt;.npz</code></td><td data-label="Contents">w<sub>p</sub> and its 36 delete-one jackknife estimates (112 files, 9 MB)</td></tr>
+  <tr><td data-label="Path"><code>wp/plots/</code></td><td data-label="Contents"><a href="wp/plots/fig_wp.png"><code>fig_wp.png</code></a>, <a href="wp/plots/fig_wp_tertiles.png"><code>fig_wp_tertiles.png</code></a>, <a href="wp/plots/fig_delta.png"><code>fig_delta.png</code></a>, <a href="wp/plots/fig_redshift.png"><code>fig_redshift.png</code></a>, <a href="wp/plots/summary_wp.json"><code>summary_wp.json</code></a></td></tr>
+  <tr><td data-label="Path"><code>wpjk/plots/</code></td><td data-label="Contents"><a href="wpjk/plots/fig_cov_sigma.png"><code>fig_cov_sigma.png</code></a>, <a href="wpjk/plots/fig_cov_corr.png"><code>fig_cov_corr.png</code></a>, <a href="wpjk/plots/summary_cov.json"><code>summary_cov.json</code></a></td></tr>
+  <tr><td data-label="Path"><code>abacus_all/wp/ab&lt;phase&gt;_g00.npz</code></td><td data-label="Contents">one copy of each of the 1298 AbacusSummit phases (§8d; 416 MB, <i>pawna only</i>)</td></tr>
+  <tr><td data-label="Path"><code>abacus_all/plots/</code></td><td data-label="Contents"><a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>cov_sel_joint_z05.npz</code></a> (<b>selected groups + tertiles, recommended</b>, §8e),
 <a href="abacus_all/plots/cov_full_z05.npz"><code>cov_full_z05.npz</code></a> (all eight samples, 240 bins, §8e),
 <a href="abacus_all/plots/cov_sel_joint.npz"><code>cov_sel_joint.npz</code></a>, <a href="abacus_all/plots/cov_full.npz"><code>cov_full.npz</code></a> (0.02 &lt; z &lt; 0.4),
 <a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>cov_abacus_all_z05.npz</code></a> (per sample, 0.05 &lt; z &lt; 0.4, §11),
 <a href="abacus_all/plots/cov_abacus_all.npz"><code>cov_abacus_all.npz</code></a> (0.02 &lt; z &lt; 0.4, §8d),
 <a href="abacus_all/plots/summary_cov_all_z05.json"><code>summary_cov_all_z05.json</code></a>, <a href="abacus_all/plots/summary_cov_all.json"><code>summary_cov_all.json</code></a>, and the figures
 <code>fig_cov_all_{sigma,corr,chi2,rich}.png</code> (0.02 &lt; z &lt; 0.4) and <code>fig_cov_all_*_z05.png</code> (0.05 &lt; z &lt; 0.4)</td></tr>
-  <tr><td><code>wp_z05/</code>, <code>wpjk_z05/</code>, <code>abacus_all/wp_z05/</code>, <code>abacus_all/plots_z05/</code></td><td>the same with z<sub>min</sub> = 0.05 (§11). <code>abacus_all/wp_z05/</code> and <code>abacus_all/plots_z05/</code> are <i>pawna only</i>;
+  <tr><td data-label="Path"><code>wp_z05/</code>, <code>wpjk_z05/</code>, <code>abacus_all/wp_z05/</code>, <code>abacus_all/plots_z05/</code></td><td data-label="Contents">the same with z<sub>min</sub> = 0.05 (§11). <code>abacus_all/wp_z05/</code> and <code>abacus_all/plots_z05/</code> are <i>pawna only</i>;
 everything in <code>plots_z05/</code> is also in <code>abacus_all/plots/</code> with suffix <code>_z05</code>.</td></tr>
-  <tr><td><code>compare/</code></td><td>group-catalogue comparison (§12): <a href="compare/fig_gama_counts.png"><code>fig_gama_counts.png</code></a>, <a href="compare/fig_gama_multiplicity.png"><code>fig_gama_multiplicity.png</code></a>, <a href="compare/fig_gama_scaling.png"><code>fig_gama_scaling.png</code></a>, <a href="compare/summary.json"><code>summary.json</code></a>, <a href="compare/gama_Tr3_vs_g3c.csv"><code>gama_Tr3_vs_g3c.csv</code></a>, <a href="compare/gama_Tab3000_vs_g3c.csv"><code>gama_Tab3000_vs_g3c.csv</code></a></td></tr>
-  <tr><td><code>wp/old_rp0.1/</code></td><td>earlier run with r<sub>p</sub> from 0.1 Mpc/h (superseded)</td></tr>
-  <tr><td><code>out/gama/</code>, <code>out/mocks/&lt;mock&gt;/</code></td><td>the group and member catalogues that were measured (<code>*_groups.parquet</code>, <code>*_members.parquet</code>; <i>pawna only</i>)</td></tr>
-</table>
+  <tr><td data-label="Path"><code>compare/</code></td><td data-label="Contents">group-catalogue comparison (§12): <a href="compare/fig_gama_counts.png"><code>fig_gama_counts.png</code></a>, <a href="compare/fig_gama_multiplicity.png"><code>fig_gama_multiplicity.png</code></a>, <a href="compare/fig_gama_scaling.png"><code>fig_gama_scaling.png</code></a>, <a href="compare/summary.json"><code>summary.json</code></a>, <a href="compare/gama_Tr3_vs_g3c.csv"><code>gama_Tr3_vs_g3c.csv</code></a>, <a href="compare/gama_Tab3000_vs_g3c.csv"><code>gama_Tab3000_vs_g3c.csv</code></a></td></tr>
+  <tr><td data-label="Path"><code>wp/old_rp0.1/</code></td><td data-label="Contents">earlier run with r<sub>p</sub> from 0.1 Mpc/h (superseded)</td></tr>
+  <tr><td data-label="Path"><code>out/gama/</code>, <code>out/mocks/&lt;mock&gt;/</code></td><td data-label="Contents">the group and member catalogues that were measured (<code>*_groups.parquet</code>, <code>*_members.parquet</code>; <i>pawna only</i>)</td></tr>
+</table></div>
 <details><summary>All 112 files in <code>wp/</code></summary>
 <ul class="files"><li><a href="wp/ab3000_g00.npz">ab3000_g00</a></li><li><a href="wp/ab3000_g01.npz">ab3000_g01</a></li><li><a href="wp/ab3000_g02.npz">ab3000_g02</a></li><li><a href="wp/ab3000_g03.npz">ab3000_g03</a></li><li><a href="wp/ab3000_g04.npz">ab3000_g04</a></li><li><a href="wp/ab3001_g00.npz">ab3001_g00</a></li><li><a href="wp/ab3001_g01.npz">ab3001_g01</a></li><li><a href="wp/ab3001_g02.npz">ab3001_g02</a></li><li><a href="wp/ab3001_g03.npz">ab3001_g03</a></li><li><a href="wp/ab3001_g04.npz">ab3001_g04</a></li><li><a href="wp/ab3002_g00.npz">ab3002_g00</a></li><li><a href="wp/ab3002_g01.npz">ab3002_g01</a></li><li><a href="wp/ab3002_g02.npz">ab3002_g02</a></li><li><a href="wp/ab3002_g03.npz">ab3002_g03</a></li><li><a href="wp/ab3002_g04.npz">ab3002_g04</a></li><li><a href="wp/ab3003_g00.npz">ab3003_g00</a></li><li><a href="wp/ab3003_g01.npz">ab3003_g01</a></li><li><a href="wp/ab3003_g02.npz">ab3003_g02</a></li><li><a href="wp/ab3003_g03.npz">ab3003_g03</a></li><li><a href="wp/ab3003_g04.npz">ab3003_g04</a></li><li><a href="wp/ab3004_g00.npz">ab3004_g00</a></li><li><a href="wp/ab3004_g01.npz">ab3004_g01</a></li><li><a href="wp/ab3004_g02.npz">ab3004_g02</a></li><li><a href="wp/ab3004_g03.npz">ab3004_g03</a></li><li><a href="wp/ab3004_g04.npz">ab3004_g04</a></li><li><a href="wp/ab3005_g00.npz">ab3005_g00</a></li><li><a href="wp/ab3005_g01.npz">ab3005_g01</a></li><li><a href="wp/ab3005_g02.npz">ab3005_g02</a></li><li><a href="wp/ab3005_g03.npz">ab3005_g03</a></li><li><a href="wp/ab3005_g04.npz">ab3005_g04</a></li><li><a href="wp/ab3007_g00.npz">ab3007_g00</a></li><li><a href="wp/ab3007_g01.npz">ab3007_g01</a></li><li><a href="wp/ab3007_g02.npz">ab3007_g02</a></li><li><a href="wp/ab3007_g03.npz">ab3007_g03</a></li><li><a href="wp/ab3007_g04.npz">ab3007_g04</a></li><li><a href="wp/ab3009_g00.npz">ab3009_g00</a></li><li><a href="wp/ab3009_g01.npz">ab3009_g01</a></li><li><a href="wp/ab3009_g02.npz">ab3009_g02</a></li><li><a href="wp/ab3009_g03.npz">ab3009_g03</a></li><li><a href="wp/ab3009_g04.npz">ab3009_g04</a></li><li><a href="wp/ab3011_g00.npz">ab3011_g00</a></li><li><a href="wp/ab3011_g01.npz">ab3011_g01</a></li><li><a href="wp/ab3011_g02.npz">ab3011_g02</a></li><li><a href="wp/ab3011_g03.npz">ab3011_g03</a></li><li><a href="wp/ab3011_g04.npz">ab3011_g04</a></li><li><a href="wp/ab3012_g00.npz">ab3012_g00</a></li><li><a href="wp/ab3012_g01.npz">ab3012_g01</a></li><li><a href="wp/ab3012_g02.npz">ab3012_g02</a></li><li><a href="wp/ab3012_g03.npz">ab3012_g03</a></li><li><a href="wp/ab3012_g04.npz">ab3012_g04</a></li><li><a href="wp/gama_Tab3000.npz">gama_Tab3000</a></li><li><a href="wp/gama_Tr3.npz">gama_Tr3</a></li><li><a href="wp/r3_satnfw_g00.npz">r3_satnfw_g00</a></li><li><a href="wp/r3_satnfw_g01.npz">r3_satnfw_g01</a></li><li><a href="wp/r3_satnfw_g02.npz">r3_satnfw_g02</a></li><li><a href="wp/r3_satnfw_g03.npz">r3_satnfw_g03</a></li><li><a href="wp/r3_satnfw_g04.npz">r3_satnfw_g04</a></li><li><a href="wp/r3_satnfw_g05.npz">r3_satnfw_g05</a></li><li><a href="wp/r3_satnfw_g06.npz">r3_satnfw_g06</a></li><li><a href="wp/r3_satnfw_g07.npz">r3_satnfw_g07</a></li><li><a href="wp/r3_satnfw_g08.npz">r3_satnfw_g08</a></li><li><a href="wp/r3_satnfw_g09.npz">r3_satnfw_g09</a></li><li><a href="wp/r3_satparticles_g00.npz">r3_satparticles_g00</a></li><li><a href="wp/r3_satparticles_g01.npz">r3_satparticles_g01</a></li><li><a href="wp/r3_satparticles_g02.npz">r3_satparticles_g02</a></li><li><a href="wp/r3_satparticles_g03.npz">r3_satparticles_g03</a></li><li><a href="wp/r3_satparticles_g04.npz">r3_satparticles_g04</a></li><li><a href="wp/r3_satparticles_g05.npz">r3_satparticles_g05</a></li><li><a href="wp/r3_satparticles_g06.npz">r3_satparticles_g06</a></li><li><a href="wp/r3_satparticles_g07.npz">r3_satparticles_g07</a></li><li><a href="wp/r3_satparticles_g08.npz">r3_satparticles_g08</a></li><li><a href="wp/r3_satparticles_g09.npz">r3_satparticles_g09</a></li><li><a href="wp/r4_satnfw_g00.npz">r4_satnfw_g00</a></li><li><a href="wp/r4_satnfw_g01.npz">r4_satnfw_g01</a></li><li><a href="wp/r4_satnfw_g02.npz">r4_satnfw_g02</a></li><li><a href="wp/r4_satnfw_g03.npz">r4_satnfw_g03</a></li><li><a href="wp/r4_satnfw_g04.npz">r4_satnfw_g04</a></li><li><a href="wp/r4_satnfw_g05.npz">r4_satnfw_g05</a></li><li><a href="wp/r4_satnfw_g06.npz">r4_satnfw_g06</a></li><li><a href="wp/r4_satnfw_g07.npz">r4_satnfw_g07</a></li><li><a href="wp/r4_satnfw_g08.npz">r4_satnfw_g08</a></li><li><a href="wp/r4_satnfw_g09.npz">r4_satnfw_g09</a></li><li><a href="wp/r4_satparticles_g00.npz">r4_satparticles_g00</a></li><li><a href="wp/r4_satparticles_g01.npz">r4_satparticles_g01</a></li><li><a href="wp/r4_satparticles_g02.npz">r4_satparticles_g02</a></li><li><a href="wp/r4_satparticles_g03.npz">r4_satparticles_g03</a></li><li><a href="wp/r4_satparticles_g04.npz">r4_satparticles_g04</a></li><li><a href="wp/r4_satparticles_g05.npz">r4_satparticles_g05</a></li><li><a href="wp/r4_satparticles_g06.npz">r4_satparticles_g06</a></li><li><a href="wp/r4_satparticles_g07.npz">r4_satparticles_g07</a></li><li><a href="wp/r4_satparticles_g08.npz">r4_satparticles_g08</a></li><li><a href="wp/r4_satparticles_g09.npz">r4_satparticles_g09</a></li><li><a href="wp/r5_satnfw_g00.npz">r5_satnfw_g00</a></li><li><a href="wp/r5_satnfw_g01.npz">r5_satnfw_g01</a></li><li><a href="wp/r5_satnfw_g02.npz">r5_satnfw_g02</a></li><li><a href="wp/r5_satnfw_g03.npz">r5_satnfw_g03</a></li><li><a href="wp/r5_satnfw_g04.npz">r5_satnfw_g04</a></li><li><a href="wp/r5_satnfw_g05.npz">r5_satnfw_g05</a></li><li><a href="wp/r5_satnfw_g06.npz">r5_satnfw_g06</a></li><li><a href="wp/r5_satnfw_g07.npz">r5_satnfw_g07</a></li><li><a href="wp/r5_satnfw_g08.npz">r5_satnfw_g08</a></li><li><a href="wp/r5_satnfw_g09.npz">r5_satnfw_g09</a></li><li><a href="wp/r5_satparticles_g00.npz">r5_satparticles_g00</a></li><li><a href="wp/r5_satparticles_g01.npz">r5_satparticles_g01</a></li><li><a href="wp/r5_satparticles_g02.npz">r5_satparticles_g02</a></li><li><a href="wp/r5_satparticles_g03.npz">r5_satparticles_g03</a></li><li><a href="wp/r5_satparticles_g04.npz">r5_satparticles_g04</a></li><li><a href="wp/r5_satparticles_g05.npz">r5_satparticles_g05</a></li><li><a href="wp/r5_satparticles_g06.npz">r5_satparticles_g06</a></li><li><a href="wp/r5_satparticles_g07.npz">r5_satparticles_g07</a></li><li><a href="wp/r5_satparticles_g08.npz">r5_satparticles_g08</a></li><li><a href="wp/r5_satparticles_g09.npz">r5_satparticles_g09</a></li></ul></details>
 <details><summary>All 112 files in <code>wp_z05/</code></summary>
@@ -213,41 +239,41 @@ everything in <code>plots_z05/</code> is also in <code>abacus_all/plots/</code> 
 <details><summary>All 112 files in <code>wpjk_z05/</code></summary>
 <ul class="files"><li><a href="wpjk_z05/ab3000_g00.npz">ab3000_g00</a></li><li><a href="wpjk_z05/ab3000_g01.npz">ab3000_g01</a></li><li><a href="wpjk_z05/ab3000_g02.npz">ab3000_g02</a></li><li><a href="wpjk_z05/ab3000_g03.npz">ab3000_g03</a></li><li><a href="wpjk_z05/ab3000_g04.npz">ab3000_g04</a></li><li><a href="wpjk_z05/ab3001_g00.npz">ab3001_g00</a></li><li><a href="wpjk_z05/ab3001_g01.npz">ab3001_g01</a></li><li><a href="wpjk_z05/ab3001_g02.npz">ab3001_g02</a></li><li><a href="wpjk_z05/ab3001_g03.npz">ab3001_g03</a></li><li><a href="wpjk_z05/ab3001_g04.npz">ab3001_g04</a></li><li><a href="wpjk_z05/ab3002_g00.npz">ab3002_g00</a></li><li><a href="wpjk_z05/ab3002_g01.npz">ab3002_g01</a></li><li><a href="wpjk_z05/ab3002_g02.npz">ab3002_g02</a></li><li><a href="wpjk_z05/ab3002_g03.npz">ab3002_g03</a></li><li><a href="wpjk_z05/ab3002_g04.npz">ab3002_g04</a></li><li><a href="wpjk_z05/ab3003_g00.npz">ab3003_g00</a></li><li><a href="wpjk_z05/ab3003_g01.npz">ab3003_g01</a></li><li><a href="wpjk_z05/ab3003_g02.npz">ab3003_g02</a></li><li><a href="wpjk_z05/ab3003_g03.npz">ab3003_g03</a></li><li><a href="wpjk_z05/ab3003_g04.npz">ab3003_g04</a></li><li><a href="wpjk_z05/ab3004_g00.npz">ab3004_g00</a></li><li><a href="wpjk_z05/ab3004_g01.npz">ab3004_g01</a></li><li><a href="wpjk_z05/ab3004_g02.npz">ab3004_g02</a></li><li><a href="wpjk_z05/ab3004_g03.npz">ab3004_g03</a></li><li><a href="wpjk_z05/ab3004_g04.npz">ab3004_g04</a></li><li><a href="wpjk_z05/ab3005_g00.npz">ab3005_g00</a></li><li><a href="wpjk_z05/ab3005_g01.npz">ab3005_g01</a></li><li><a href="wpjk_z05/ab3005_g02.npz">ab3005_g02</a></li><li><a href="wpjk_z05/ab3005_g03.npz">ab3005_g03</a></li><li><a href="wpjk_z05/ab3005_g04.npz">ab3005_g04</a></li><li><a href="wpjk_z05/ab3007_g00.npz">ab3007_g00</a></li><li><a href="wpjk_z05/ab3007_g01.npz">ab3007_g01</a></li><li><a href="wpjk_z05/ab3007_g02.npz">ab3007_g02</a></li><li><a href="wpjk_z05/ab3007_g03.npz">ab3007_g03</a></li><li><a href="wpjk_z05/ab3007_g04.npz">ab3007_g04</a></li><li><a href="wpjk_z05/ab3009_g00.npz">ab3009_g00</a></li><li><a href="wpjk_z05/ab3009_g01.npz">ab3009_g01</a></li><li><a href="wpjk_z05/ab3009_g02.npz">ab3009_g02</a></li><li><a href="wpjk_z05/ab3009_g03.npz">ab3009_g03</a></li><li><a href="wpjk_z05/ab3009_g04.npz">ab3009_g04</a></li><li><a href="wpjk_z05/ab3011_g00.npz">ab3011_g00</a></li><li><a href="wpjk_z05/ab3011_g01.npz">ab3011_g01</a></li><li><a href="wpjk_z05/ab3011_g02.npz">ab3011_g02</a></li><li><a href="wpjk_z05/ab3011_g03.npz">ab3011_g03</a></li><li><a href="wpjk_z05/ab3011_g04.npz">ab3011_g04</a></li><li><a href="wpjk_z05/ab3012_g00.npz">ab3012_g00</a></li><li><a href="wpjk_z05/ab3012_g01.npz">ab3012_g01</a></li><li><a href="wpjk_z05/ab3012_g02.npz">ab3012_g02</a></li><li><a href="wpjk_z05/ab3012_g03.npz">ab3012_g03</a></li><li><a href="wpjk_z05/ab3012_g04.npz">ab3012_g04</a></li><li><a href="wpjk_z05/gama_Tab3000.npz">gama_Tab3000</a></li><li><a href="wpjk_z05/gama_Tr3.npz">gama_Tr3</a></li><li><a href="wpjk_z05/r3_satnfw_g00.npz">r3_satnfw_g00</a></li><li><a href="wpjk_z05/r3_satnfw_g01.npz">r3_satnfw_g01</a></li><li><a href="wpjk_z05/r3_satnfw_g02.npz">r3_satnfw_g02</a></li><li><a href="wpjk_z05/r3_satnfw_g03.npz">r3_satnfw_g03</a></li><li><a href="wpjk_z05/r3_satnfw_g04.npz">r3_satnfw_g04</a></li><li><a href="wpjk_z05/r3_satnfw_g05.npz">r3_satnfw_g05</a></li><li><a href="wpjk_z05/r3_satnfw_g06.npz">r3_satnfw_g06</a></li><li><a href="wpjk_z05/r3_satnfw_g07.npz">r3_satnfw_g07</a></li><li><a href="wpjk_z05/r3_satnfw_g08.npz">r3_satnfw_g08</a></li><li><a href="wpjk_z05/r3_satnfw_g09.npz">r3_satnfw_g09</a></li><li><a href="wpjk_z05/r3_satparticles_g00.npz">r3_satparticles_g00</a></li><li><a href="wpjk_z05/r3_satparticles_g01.npz">r3_satparticles_g01</a></li><li><a href="wpjk_z05/r3_satparticles_g02.npz">r3_satparticles_g02</a></li><li><a href="wpjk_z05/r3_satparticles_g03.npz">r3_satparticles_g03</a></li><li><a href="wpjk_z05/r3_satparticles_g04.npz">r3_satparticles_g04</a></li><li><a href="wpjk_z05/r3_satparticles_g05.npz">r3_satparticles_g05</a></li><li><a href="wpjk_z05/r3_satparticles_g06.npz">r3_satparticles_g06</a></li><li><a href="wpjk_z05/r3_satparticles_g07.npz">r3_satparticles_g07</a></li><li><a href="wpjk_z05/r3_satparticles_g08.npz">r3_satparticles_g08</a></li><li><a href="wpjk_z05/r3_satparticles_g09.npz">r3_satparticles_g09</a></li><li><a href="wpjk_z05/r4_satnfw_g00.npz">r4_satnfw_g00</a></li><li><a href="wpjk_z05/r4_satnfw_g01.npz">r4_satnfw_g01</a></li><li><a href="wpjk_z05/r4_satnfw_g02.npz">r4_satnfw_g02</a></li><li><a href="wpjk_z05/r4_satnfw_g03.npz">r4_satnfw_g03</a></li><li><a href="wpjk_z05/r4_satnfw_g04.npz">r4_satnfw_g04</a></li><li><a href="wpjk_z05/r4_satnfw_g05.npz">r4_satnfw_g05</a></li><li><a href="wpjk_z05/r4_satnfw_g06.npz">r4_satnfw_g06</a></li><li><a href="wpjk_z05/r4_satnfw_g07.npz">r4_satnfw_g07</a></li><li><a href="wpjk_z05/r4_satnfw_g08.npz">r4_satnfw_g08</a></li><li><a href="wpjk_z05/r4_satnfw_g09.npz">r4_satnfw_g09</a></li><li><a href="wpjk_z05/r4_satparticles_g00.npz">r4_satparticles_g00</a></li><li><a href="wpjk_z05/r4_satparticles_g01.npz">r4_satparticles_g01</a></li><li><a href="wpjk_z05/r4_satparticles_g02.npz">r4_satparticles_g02</a></li><li><a href="wpjk_z05/r4_satparticles_g03.npz">r4_satparticles_g03</a></li><li><a href="wpjk_z05/r4_satparticles_g04.npz">r4_satparticles_g04</a></li><li><a href="wpjk_z05/r4_satparticles_g05.npz">r4_satparticles_g05</a></li><li><a href="wpjk_z05/r4_satparticles_g06.npz">r4_satparticles_g06</a></li><li><a href="wpjk_z05/r4_satparticles_g07.npz">r4_satparticles_g07</a></li><li><a href="wpjk_z05/r4_satparticles_g08.npz">r4_satparticles_g08</a></li><li><a href="wpjk_z05/r4_satparticles_g09.npz">r4_satparticles_g09</a></li><li><a href="wpjk_z05/r5_satnfw_g00.npz">r5_satnfw_g00</a></li><li><a href="wpjk_z05/r5_satnfw_g01.npz">r5_satnfw_g01</a></li><li><a href="wpjk_z05/r5_satnfw_g02.npz">r5_satnfw_g02</a></li><li><a href="wpjk_z05/r5_satnfw_g03.npz">r5_satnfw_g03</a></li><li><a href="wpjk_z05/r5_satnfw_g04.npz">r5_satnfw_g04</a></li><li><a href="wpjk_z05/r5_satnfw_g05.npz">r5_satnfw_g05</a></li><li><a href="wpjk_z05/r5_satnfw_g06.npz">r5_satnfw_g06</a></li><li><a href="wpjk_z05/r5_satnfw_g07.npz">r5_satnfw_g07</a></li><li><a href="wpjk_z05/r5_satnfw_g08.npz">r5_satnfw_g08</a></li><li><a href="wpjk_z05/r5_satnfw_g09.npz">r5_satnfw_g09</a></li><li><a href="wpjk_z05/r5_satparticles_g00.npz">r5_satparticles_g00</a></li><li><a href="wpjk_z05/r5_satparticles_g01.npz">r5_satparticles_g01</a></li><li><a href="wpjk_z05/r5_satparticles_g02.npz">r5_satparticles_g02</a></li><li><a href="wpjk_z05/r5_satparticles_g03.npz">r5_satparticles_g03</a></li><li><a href="wpjk_z05/r5_satparticles_g04.npz">r5_satparticles_g04</a></li><li><a href="wpjk_z05/r5_satparticles_g05.npz">r5_satparticles_g05</a></li><li><a href="wpjk_z05/r5_satparticles_g06.npz">r5_satparticles_g06</a></li><li><a href="wpjk_z05/r5_satparticles_g07.npz">r5_satparticles_g07</a></li><li><a href="wpjk_z05/r5_satparticles_g08.npz">r5_satparticles_g08</a></li><li><a href="wpjk_z05/r5_satparticles_g09.npz">r5_satparticles_g09</a></li></ul></details>
 
-<table>
+<div class="tablewrap"><table>
   <tr><th>&lt;name&gt;</th><th>Catalogue</th><th>Family</th></tr>
-  <tr><td><code>gama_Tr3</code>, <code>gama_Tab3000</code></td><td>GAMA DR4 with the Sahyadri-trained or AbacusSummit-trained mass model</td><td>data</td></tr>
-  <tr><td><code>r{3,4,5}_satnfw_g{00..09}</code></td><td>Sahyadri, NFW satellites, copy 00–09</td><td><code>sahyadri_satnfw</code></td></tr>
-  <tr><td><code>r{3,4,5}_satparticles_g{00..09}</code></td><td>Sahyadri, particle satellites (same halos as NFW)</td><td><code>sahyadri_satparticles</code></td></tr>
-  <tr><td><code>ab{3000..3012}_g{00..04}</code></td><td>AbacusSummit small box, phase, copy 00–04</td><td><code>abacus</code></td></tr>
-</table>
+  <tr><td data-label="&amp;lt;name&amp;gt;"><code>gama_Tr3</code>, <code>gama_Tab3000</code></td><td data-label="Catalogue">GAMA DR4 with the Sahyadri-trained or AbacusSummit-trained mass model</td><td data-label="Family">data</td></tr>
+  <tr><td data-label="&amp;lt;name&amp;gt;"><code>r{3,4,5}_satnfw_g{00..09}</code></td><td data-label="Catalogue">Sahyadri, NFW satellites, copy 00–09</td><td data-label="Family"><code>sahyadri_satnfw</code></td></tr>
+  <tr><td data-label="&amp;lt;name&amp;gt;"><code>r{3,4,5}_satparticles_g{00..09}</code></td><td data-label="Catalogue">Sahyadri, particle satellites (same halos as NFW)</td><td data-label="Family"><code>sahyadri_satparticles</code></td></tr>
+  <tr><td data-label="&amp;lt;name&amp;gt;"><code>ab{3000..3012}_g{00..04}</code></td><td data-label="Catalogue">AbacusSummit small box, phase, copy 00–04</td><td data-label="Family"><code>abacus</code></td></tr>
+</table></div>
 
 <h2 id="keys">6. Contents of the files</h2>
 <p>Below, <code>S</code> is any of the eight samples <code>all, all_t1, all_t2, all_t3, sel, sel_t1, sel_t2, sel_t3</code>
 and <code>P</code> is a parent, <code>all</code> or <code>sel</code>.</p>
 <h3><code>wp/&lt;name&gt;.npz</code></h3>
-<table>
+<div class="tablewrap"><table>
   <tr><th>Key</th><th>Shape</th><th>Meaning</th></tr>
-  <tr><td><code>rp_edges</code></td><td>(31,)</td><td>r<sub>p</sub> bin edges, Mpc/h; centres <code>sqrt(e[1:]*e[:-1])</code></td></tr>
-  <tr><td><code>pimax</code></td><td>()</td><td>40</td></tr>
-  <tr><td><code>wp_S</code></td><td>(30,)</td><td>w<sub>p</sub>(r<sub>p</sub>), Mpc/h</td></tr>
-  <tr><td><code>n_S</code></td><td>()</td><td>number of groups in the sample</td></tr>
-  <tr><td><code>DgDG_S</code></td><td>(30, 40)</td><td>raw galaxy–group pair counts in (r<sub>p</sub>, π)</td></tr>
-  <tr><td><code>nz_S</code>, <code>nz_gal</code></td><td>(20,)</td><td>group / galaxy counts in z bins of 0.02 from 0 to 0.4</td></tr>
-  <tr><td><code>delta_5_S</code>, <code>delta_ex_5_S</code>, <code>pct_5_S</code></td><td>(n_S,)</td><td>per-group 5 Mpc/h overdensity (with and without own members) and its percentile at the same z</td></tr>
-  <tr><td><code>zmed_S</code>, <code>nmem_med_S</code></td><td>()</td><td>median redshift and median richness</td></tr>
-  <tr><td><code>tertile_edges_P</code></td><td>(20, 2)</td><td><code>delta_ex_5</code> at the 33rd and 67th percentile in each Δz = 0.02 slice (NaN if fewer than 3 groups)</td></tr>
-  <tr><td><code>n_gal</code>, <code>n_rgal</code>, <code>n_rgrp_P</code></td><td>()</td><td>numbers of galaxies, galaxy randoms and group randoms</td></tr>
-  <tr><td><code>meta</code></td><td>() str</td><td>JSON: input file, z range, split column, slice width, random factor, seed</td></tr>
-</table>
+  <tr><td data-label="Key"><code>rp_edges</code></td><td data-label="Shape">(31,)</td><td data-label="Meaning">r<sub>p</sub> bin edges, Mpc/h; centres <code>sqrt(e[1:]*e[:-1])</code></td></tr>
+  <tr><td data-label="Key"><code>pimax</code></td><td data-label="Shape">()</td><td data-label="Meaning">40</td></tr>
+  <tr><td data-label="Key"><code>wp_S</code></td><td data-label="Shape">(30,)</td><td data-label="Meaning">w<sub>p</sub>(r<sub>p</sub>), Mpc/h</td></tr>
+  <tr><td data-label="Key"><code>n_S</code></td><td data-label="Shape">()</td><td data-label="Meaning">number of groups in the sample</td></tr>
+  <tr><td data-label="Key"><code>DgDG_S</code></td><td data-label="Shape">(30, 40)</td><td data-label="Meaning">raw galaxy–group pair counts in (r<sub>p</sub>, π)</td></tr>
+  <tr><td data-label="Key"><code>nz_S</code>, <code>nz_gal</code></td><td data-label="Shape">(20,)</td><td data-label="Meaning">group / galaxy counts in z bins of 0.02 from 0 to 0.4</td></tr>
+  <tr><td data-label="Key"><code>delta_5_S</code>, <code>delta_ex_5_S</code>, <code>pct_5_S</code></td><td data-label="Shape">(n_S,)</td><td data-label="Meaning">per-group 5 Mpc/h overdensity (with and without own members) and its percentile at the same z</td></tr>
+  <tr><td data-label="Key"><code>zmed_S</code>, <code>nmem_med_S</code></td><td data-label="Shape">()</td><td data-label="Meaning">median redshift and median richness</td></tr>
+  <tr><td data-label="Key"><code>tertile_edges_P</code></td><td data-label="Shape">(20, 2)</td><td data-label="Meaning"><code>delta_ex_5</code> at the 33rd and 67th percentile in each Δz = 0.02 slice (NaN if fewer than 3 groups)</td></tr>
+  <tr><td data-label="Key"><code>n_gal</code>, <code>n_rgal</code>, <code>n_rgrp_P</code></td><td data-label="Shape">()</td><td data-label="Meaning">numbers of galaxies, galaxy randoms and group randoms</td></tr>
+  <tr><td data-label="Key"><code>meta</code></td><td data-label="Shape">() str</td><td data-label="Meaning">JSON: input file, z range, split column, slice width, random factor, seed</td></tr>
+</table></div>
 <h3><code>wpjk/&lt;name&gt;.npz</code></h3>
-<table>
+<div class="tablewrap"><table>
   <tr><th>Key</th><th>Shape</th><th>Meaning</th></tr>
-  <tr><td><code>rp_edges</code></td><td>(31,)</td><td>as above</td></tr>
-  <tr><td><code>nreg</code>, <code>nra</code>, <code>ndec</code></td><td>()</td><td>36 regions = 3 fields × 6 × 2</td></tr>
-  <tr><td><code>wp_S</code></td><td>(30,)</td><td>full-sample w<sub>p</sub> (identical to the <code>wp</code> file)</td></tr>
-  <tr><td><code>wp_jk_S</code></td><td>(36, 30)</td><td>w<sub>p</sub> with region k removed</td></tr>
-  <tr><td><code>n_S</code></td><td>()</td><td>number of groups</td></tr>
-</table>
+  <tr><td data-label="Key"><code>rp_edges</code></td><td data-label="Shape">(31,)</td><td data-label="Meaning">as above</td></tr>
+  <tr><td data-label="Key"><code>nreg</code>, <code>nra</code>, <code>ndec</code></td><td data-label="Shape">()</td><td data-label="Meaning">36 regions = 3 fields × 6 × 2</td></tr>
+  <tr><td data-label="Key"><code>wp_S</code></td><td data-label="Shape">(30,)</td><td data-label="Meaning">full-sample w<sub>p</sub> (identical to the <code>wp</code> file)</td></tr>
+  <tr><td data-label="Key"><code>wp_jk_S</code></td><td data-label="Shape">(36, 30)</td><td data-label="Meaning">w<sub>p</sub> with region k removed</td></tr>
+  <tr><td data-label="Key"><code>n_S</code></td><td data-label="Shape">()</td><td data-label="Meaning">number of groups</td></tr>
+</table></div>
 
 <h2 id="load">7. Loading one file</h2>
 <p>Copy the files locally (9 MB for <code>wpjk</code>) or run on pawna with
@@ -418,13 +444,13 @@ hits the open-file limit. Copy the arrays you need, or use <code>with np.load(f)
 <p>Two self-contained files from the same 1298 phases, written by <code>make_cov_files.py</code>. Each
 holds the mean, the covariance with every cross-covariance, and GAMA's data vector in the same
 order, so a χ² needs no other file.</p>
-<table>
+<div class="tablewrap"><table>
   <tr><th>File</th><th>Samples, in order</th><th>Bins</th><th>Hartlap</th><th>GAMA (T_r3): χ², PTE</th></tr>
-  <tr><td><a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>cov_sel_joint_z05.npz</code></a></td><td><code>sel, sel_t1, sel_t2, sel_t3</code></td><td>120</td><td>0.907</td><td>117.5, 0.27</td></tr>
-  <tr><td><a href="abacus_all/plots/cov_full_z05.npz"><code>cov_full_z05.npz</code></a></td><td><code>all, all_t1, all_t2, all_t3, sel, sel_t1, sel_t2, sel_t3</code></td><td>240</td><td>0.814</td><td>289.7, 0.045</td></tr>
-  <tr><td><a href="abacus_all/plots/cov_sel_joint.npz"><code>cov_sel_joint.npz</code></a></td><td>as above, 0.02 &lt; z &lt; 0.4</td><td>120</td><td>0.907</td><td>99.3, 0.48</td></tr>
-  <tr><td><a href="abacus_all/plots/cov_full.npz"><code>cov_full.npz</code></a></td><td>as above, 0.02 &lt; z &lt; 0.4</td><td>240</td><td>0.814</td><td>268.8, 0.082</td></tr>
-</table>
+  <tr><td data-label="File"><a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>cov_sel_joint_z05.npz</code></a></td><td data-label="Samples, in order"><code>sel, sel_t1, sel_t2, sel_t3</code></td><td data-label="Bins">120</td><td data-label="Hartlap">0.907</td><td data-label="GAMA (T_r3): χ², PTE">117.5, 0.27</td></tr>
+  <tr><td data-label="File"><a href="abacus_all/plots/cov_full_z05.npz"><code>cov_full_z05.npz</code></a></td><td data-label="Samples, in order"><code>all, all_t1, all_t2, all_t3, sel, sel_t1, sel_t2, sel_t3</code></td><td data-label="Bins">240</td><td data-label="Hartlap">0.814</td><td data-label="GAMA (T_r3): χ², PTE">289.7, 0.045</td></tr>
+  <tr><td data-label="File"><a href="abacus_all/plots/cov_sel_joint.npz"><code>cov_sel_joint.npz</code></a></td><td data-label="Samples, in order">as above, 0.02 &lt; z &lt; 0.4</td><td data-label="Bins">120</td><td data-label="Hartlap">0.907</td><td data-label="GAMA (T_r3): χ², PTE">99.3, 0.48</td></tr>
+  <tr><td data-label="File"><a href="abacus_all/plots/cov_full.npz"><code>cov_full.npz</code></a></td><td data-label="Samples, in order">as above, 0.02 &lt; z &lt; 0.4</td><td data-label="Bins">240</td><td data-label="Hartlap">0.814</td><td data-label="GAMA (T_r3): χ², PTE">268.8, 0.082</td></tr>
+</table></div>
 <p>Keys: <code>samples</code>, <code>rp_edges</code>, <code>rp</code>, <code>mean</code>, <code>cov</code>,
 <code>sigma</code>, <code>corr</code>, <code>hartlap</code>, <code>n_phases</code>, <code>phases</code>,
 <code>gama_Tr3</code>, <code>gama_Tab3000</code>, <code>chi2_gama_T*</code>, <code>pte_gama_T*</code>,
@@ -518,13 +544,13 @@ AbacusSummit phases".</p>
 <p>Identical to the above (r<sub>p</sub> 0.01–40 Mpc/h in 30 log bins, π &lt; 40 Mpc/h, tertiles at
 fixed z), but groups and galaxies at 0.02 &lt; z &lt; 0.05 are dropped. In GAMA this removes 504 of
 18 969 groups and 2% of galaxies. The file keys are the same; <code>meta["zmin"]</code> is 0.05.</p>
-<table>
+<div class="tablewrap"><table>
   <tr><th>Path</th><th>Contents</th></tr>
-  <tr><td><code>wp_z05/&lt;name&gt;.npz</code>, <code>wp_z05/plots/</code></td><td>GAMA and the 112 GAMA-footprint copies</td></tr>
-  <tr><td><code>wpjk_z05/&lt;name&gt;.npz</code>, <code>wpjk_z05/plots/</code></td><td>their 36-region jackknife</td></tr>
-  <tr><td><code>abacus_all/wp_z05/ab&lt;phase&gt;_g00.npz</code></td><td>1298 AbacusSummit phases</td></tr>
-  <tr><td><code>abacus_all/plots/cov_abacus_all_z05.npz</code> (<b>use this</b>; also in <code>abacus_all/plots_z05/cov_abacus_all.npz</code>)</td><td>mean and covariance from 1298 phases (same keys as §8d)</td></tr>
-</table>
+  <tr><td data-label="Path"><code>wp_z05/&lt;name&gt;.npz</code>, <code>wp_z05/plots/</code></td><td data-label="Contents">GAMA and the 112 GAMA-footprint copies</td></tr>
+  <tr><td data-label="Path"><code>wpjk_z05/&lt;name&gt;.npz</code>, <code>wpjk_z05/plots/</code></td><td data-label="Contents">their 36-region jackknife</td></tr>
+  <tr><td data-label="Path"><code>abacus_all/wp_z05/ab&lt;phase&gt;_g00.npz</code></td><td data-label="Contents">1298 AbacusSummit phases</td></tr>
+  <tr><td data-label="Path"><code>abacus_all/plots/cov_abacus_all_z05.npz</code> (<b>use this</b>; also in <code>abacus_all/plots_z05/cov_abacus_all.npz</code>)</td><td data-label="Contents">mean and covariance from 1298 phases (same keys as §8d)</td></tr>
+</table></div>
 <p>For selected groups with their tertiles, or all samples at once, use the files of §8e. Per sample:</p>
 <pre><code>c = np.load(f"{W}/abacus_all/plots/cov_abacus_all_z05.npz")   # per-sample covariances
 g = np.load(f"{W}/wp_z05/gama_Tr3.npz")
@@ -577,16 +603,16 @@ grouped with the two mass models, and the 110 GAMA-footprint copies at r &lt; 19
 <code>validation/gama/compare_gama.py WORK GAMA_DIR</code>, and the bands are the 16–84% range over
 the copies. The write-up is in the progress notes, section "GAMA DR4: groups in the data and in
 GAMA-like mocks".</p>
-<table>
+<div class="tablewrap"><table>
   <tr><th>File</th><th>Contents</th></tr>
-  <tr><td><a href="compare/summary.json"><code>compare/summary.json</code></a></td><td>per catalogue (GAMA with each model; each mock family as median and 16–84%):
+  <tr><td data-label="File"><a href="compare/summary.json"><code>compare/summary.json</code></a></td><td data-label="Contents">per catalogue (GAMA with each model; each mock family as median and 16–84%):
       numbers of galaxies, groups with N ≥ 2 and N ≥ 5 and selected groups, and the fraction of galaxies in groups at z &lt; 0.2</td></tr>
-  <tr><td><a href="compare/gama_Tr3_vs_g3c.csv"><code>compare/gama_Tr3_vs_g3c.csv</code></a>, <a href="compare/gama_Tab3000_vs_g3c.csv"><code>compare/gama_Tab3000_vs_g3c.csv</code></a></td><td>one row per G3C group (N ≥ 2, z &lt; 0.4) with its best Nessie match:
+  <tr><td data-label="File"><a href="compare/gama_Tr3_vs_g3c.csv"><code>compare/gama_Tr3_vs_g3c.csv</code></a>, <a href="compare/gama_Tab3000_vs_g3c.csv"><code>compare/gama_Tab3000_vs_g3c.csv</code></a></td><td data-label="Contents">one row per G3C group (N ≥ 2, z &lt; 0.4) with its best Nessie match:
       <code>GroupID</code>, <code>n_g3</code>, <code>MassA</code>, <code>Zfof</code> (G3C);
       <code>group_id</code>, <code>n_mem</code>, <code>z</code>, <code>logM_ml</code>, <code>selected</code> (Nessie);
       <code>nshared</code> members in common, the shared fractions <code>f_g3</code> and <code>f_nes</code>, and
       <code>bij</code>, true when each holds more than half of the other's members</td></tr>
-</table>
+</table></div>
 <ul>
   <li><b>GAMA is more grouped than both mock families.</b> It has 19.0 k groups with N ≥ 2, against 12.1 k
       (Sahyadri) and 13.7 k (AbacusSummit), and 43% of galaxies in groups at z &lt; 0.2, against 27% and
