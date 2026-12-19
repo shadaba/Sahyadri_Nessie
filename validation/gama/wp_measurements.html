@@ -27,6 +27,14 @@
   .note { border-left:3px solid var(--accent); padding:.3rem .9rem; margin:1rem 0; color:var(--ink); }
   nav ol { columns:2; padding-left:1.2rem; }
   a { color:var(--accent); }
+  a code { color:var(--accent); }
+  figure { margin:1.2rem 0 1.6rem; }
+  figure img { width:100%; height:auto; border:1px solid var(--rule); border-radius:4px; background:#fff; }
+  figcaption { font-size:14px; color:var(--muted); margin-top:.35rem; }
+  details { margin:.6rem 0 1rem; }
+  summary { cursor:pointer; color:var(--accent); }
+  .files { columns:3; font-size:13px; line-height:1.7; padding-left:1.1rem; }
+  .dl td:first-child { white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -35,18 +43,33 @@
 <p class="sub">How the measurement and its jackknife version are made, what the output files hold, and
 how to load them and build a covariance in Python.<br>
 Code: branch <code>sahyadri-validation</code>, <code>validation/gama/</code>.
-Data: pawna, <code>/user/shadab/gama_groups/</code>.</p>
+Data: pawna, <code>/user/shadab/gama_groups/</code>. Web copy: <a href="https://www.tifr.res.in/~shadab.alam/data_tmp/gama_group/wp_measurements.html">https://www.tifr.res.in/~shadab.alam/data_tmp/gama_group/</a>,
+with the same folder layout. Every file link on this page is relative to the page, so it works on both.</p>
 <div class="note"><p><b>New:</b> every measurement also exists with groups and galaxies at
 0.05 &lt; z &lt; 0.4 (directories with suffix <code>_z05</code>). This removes a heavy tail in the mock
 covariance caused by rare rich clusters at z &lt; 0.05, and is the recommended version; see
 <a href="#z05">§11</a>.</p>
-<p><b>Recommended covariance:</b> <code>abacus_all/plots/cov_abacus_all_z05.npz</code>. It is built from
+<p><b>Recommended covariance:</b> <a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>abacus_all/plots/cov_abacus_all_z05.npz</code></a>. It is built from
 all 1298 AbacusSummit phases at 0.05 &lt; z &lt; 0.4; use it with the measurements in
 <code>wp_z05/</code>. In the same folder, <code>cov_abacus_all.npz</code> (no suffix) is the
 0.02 &lt; z &lt; 0.4 version. It goes only with <code>wp/</code> and carries the heavy rich-cluster tail.</p>
 <p>Everything else in this guide applies unchanged with <code>wp</code> →
 <code>wp_z05</code>, <code>wpjk</code> → <code>wpjk_z05</code> and <code>abacus_all/wp</code> →
 <code>abacus_all/wp_z05</code>.</p></div>
+
+<h2 id="download" style="border-top:none;margin-top:1.4rem">Quick downloads</h2>
+<table class="dl">
+  <tr><th>File</th><th>What it is</th></tr>
+  <tr><td><a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>abacus_all/plots/cov_abacus_all_z05.npz</code></a></td><td><b>Recommended covariance</b>: mean and covariance from 1298 AbacusSummit phases, 0.05 &lt; z &lt; 0.4 (§11)</td></tr>
+  <tr><td><a href="wp_z05/gama_Tr3.npz"><code>wp_z05/gama_Tr3.npz</code></a>, <a href="wp_z05/gama_Tab3000.npz"><code>wp_z05/gama_Tab3000.npz</code></a></td><td>GAMA w<sub>p</sub>, 0.05 &lt; z &lt; 0.4, with the two mass models</td></tr>
+  <tr><td><a href="wpjk_z05/gama_Tr3.npz"><code>wpjk_z05/gama_Tr3.npz</code></a>, <a href="wpjk_z05/gama_Tab3000.npz"><code>wpjk_z05/gama_Tab3000.npz</code></a></td><td>GAMA jackknife, 0.05 &lt; z &lt; 0.4</td></tr>
+  <tr><td><a href="abacus_all/plots/summary_cov_all_z05.json"><code>abacus_all/plots/summary_cov_all_z05.json</code></a></td><td>errors, jackknife ratios and GAMA χ² / PTE, 0.05 &lt; z &lt; 0.4</td></tr>
+  <tr><td><a href="wp_z05/plots/summary_wp.json"><code>wp_z05/plots/summary_wp.json</code></a></td><td>GAMA/mock ratios and χ² against each mock family, 0.05 &lt; z &lt; 0.4</td></tr>
+  <tr><td><a href="abacus_all/plots/cov_abacus_all.npz"><code>abacus_all/plots/cov_abacus_all.npz</code></a>, <a href="abacus_all/plots/summary_cov_all.json"><code>abacus_all/plots/summary_cov_all.json</code></a></td><td>the same for 0.02 &lt; z &lt; 0.4 (goes with <code>wp/</code>)</td></tr>
+  <tr><td><a href="compare/summary.json"><code>compare/summary.json</code></a>, <a href="compare/gama_Tr3_vs_g3c.csv"><code>compare/gama_Tr3_vs_g3c.csv</code></a></td><td>group-catalogue comparison: GAMA against the mocks, and every G3C group matched to Nessie (§12)</td></tr>
+</table>
+<p>The per-catalogue files are listed in <a href="#files">§5</a>, and the figures are shown in the
+sections they belong to (<a href="#figs">§13</a> lists all of them).</p>
 
 <nav><ol>
   <li><a href="#what">What is measured</a></li>
@@ -60,6 +83,8 @@ all 1298 AbacusSummit phases at 0.05 &lt; z &lt; 0.4; use it with the measuremen
   <li><a href="#caveats">Which covariance to use</a></li>
   <li><a href="#rerun">Re-running</a></li>
   <li><a href="#z05">z<sub>min</sub> = 0.05 version (recommended)</a></li>
+  <li><a href="#compare">Group catalogue: GAMA against mocks and G3C</a></li>
+  <li><a href="#figs">All figures</a></li>
 </ol></nav>
 
 <h2 id="what">1. What is measured</h2>
@@ -139,22 +164,35 @@ normalised by the size of each subsample.</p>
 </ul>
 
 <h2 id="files">5. Files and naming</h2>
-<p>All on pawna under <code>/user/shadab/gama_groups/</code>:</p>
+<p>All on pawna under <code>/user/shadab/gama_groups/</code>, and on the web copy at the same
+relative paths. The web server does not list folders, so every file is linked individually below.
+Folders marked <i>pawna only</i> are not on the web copy.</p>
 <table>
   <tr><th>Path</th><th>Contents</th></tr>
   <tr><td><code>wp/&lt;name&gt;.npz</code></td><td>w<sub>p</sub>, pair counts, n(z) and per-group overdensities (112 files, 75 MB)</td></tr>
   <tr><td><code>wpjk/&lt;name&gt;.npz</code></td><td>w<sub>p</sub> and its 36 delete-one jackknife estimates (112 files, 9 MB)</td></tr>
-  <tr><td><code>wp/plots/</code></td><td><code>fig_wp.png</code>, <code>fig_wp_tertiles.png</code>, <code>fig_delta.png</code>, <code>fig_redshift.png</code>, <code>summary_wp.json</code></td></tr>
-  <tr><td><code>wpjk/plots/</code></td><td><code>fig_cov_sigma.png</code>, <code>fig_cov_corr.png</code>, <code>summary_cov.json</code></td></tr>
-  <tr><td><code>abacus_all/wp/ab&lt;phase&gt;_g00.npz</code></td><td>one copy of each of the 1298 AbacusSummit phases (§8d)</td></tr>
-  <tr><td><code>abacus_all/plots/</code></td><td><code>cov_abacus_all_z05.npz</code> (<b>recommended</b>, 0.05 &lt; z &lt; 0.4, §11),
-<code>cov_abacus_all.npz</code> (0.02 &lt; z &lt; 0.4, §8d), <code>summary_cov_all{,_z05}.json</code>, and the
-figures for 0.02 &lt; z &lt; 0.4</td></tr>
-  <tr><td><code>wp_z05/</code>, <code>wpjk_z05/</code>, <code>abacus_all/wp_z05/</code>, <code>abacus_all/plots_z05/</code></td><td>the same with z<sub>min</sub> = 0.05 (§11). <code>plots_z05/cov_abacus_all.npz</code> is the
-same file as <code>plots/cov_abacus_all_z05.npz</code>; <code>plots_z05/</code> also has the z<sub>min</sub> = 0.05 figures.</td></tr>
+  <tr><td><code>wp/plots/</code></td><td><a href="wp/plots/fig_wp.png"><code>fig_wp.png</code></a>, <a href="wp/plots/fig_wp_tertiles.png"><code>fig_wp_tertiles.png</code></a>, <a href="wp/plots/fig_delta.png"><code>fig_delta.png</code></a>, <a href="wp/plots/fig_redshift.png"><code>fig_redshift.png</code></a>, <a href="wp/plots/summary_wp.json"><code>summary_wp.json</code></a></td></tr>
+  <tr><td><code>wpjk/plots/</code></td><td><a href="wpjk/plots/fig_cov_sigma.png"><code>fig_cov_sigma.png</code></a>, <a href="wpjk/plots/fig_cov_corr.png"><code>fig_cov_corr.png</code></a>, <a href="wpjk/plots/summary_cov.json"><code>summary_cov.json</code></a></td></tr>
+  <tr><td><code>abacus_all/wp/ab&lt;phase&gt;_g00.npz</code></td><td>one copy of each of the 1298 AbacusSummit phases (§8d; 416 MB, <i>pawna only</i>)</td></tr>
+  <tr><td><code>abacus_all/plots/</code></td><td><a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>cov_abacus_all_z05.npz</code></a> (<b>recommended</b>, 0.05 &lt; z &lt; 0.4, §11),
+<a href="abacus_all/plots/cov_abacus_all.npz"><code>cov_abacus_all.npz</code></a> (0.02 &lt; z &lt; 0.4, §8d),
+<a href="abacus_all/plots/summary_cov_all_z05.json"><code>summary_cov_all_z05.json</code></a>, <a href="abacus_all/plots/summary_cov_all.json"><code>summary_cov_all.json</code></a>, and the figures
+<code>fig_cov_all_{sigma,corr,chi2,rich}.png</code> (0.02 &lt; z &lt; 0.4) and <code>fig_cov_all_*_z05.png</code> (0.05 &lt; z &lt; 0.4)</td></tr>
+  <tr><td><code>wp_z05/</code>, <code>wpjk_z05/</code>, <code>abacus_all/wp_z05/</code>, <code>abacus_all/plots_z05/</code></td><td>the same with z<sub>min</sub> = 0.05 (§11). <code>abacus_all/wp_z05/</code> and <code>abacus_all/plots_z05/</code> are <i>pawna only</i>;
+everything in <code>plots_z05/</code> is also in <code>abacus_all/plots/</code> with suffix <code>_z05</code>.</td></tr>
+  <tr><td><code>compare/</code></td><td>group-catalogue comparison (§12): <a href="compare/fig_gama_counts.png"><code>fig_gama_counts.png</code></a>, <a href="compare/fig_gama_multiplicity.png"><code>fig_gama_multiplicity.png</code></a>, <a href="compare/fig_gama_scaling.png"><code>fig_gama_scaling.png</code></a>, <a href="compare/summary.json"><code>summary.json</code></a>, <a href="compare/gama_Tr3_vs_g3c.csv"><code>gama_Tr3_vs_g3c.csv</code></a>, <a href="compare/gama_Tab3000_vs_g3c.csv"><code>gama_Tab3000_vs_g3c.csv</code></a></td></tr>
   <tr><td><code>wp/old_rp0.1/</code></td><td>earlier run with r<sub>p</sub> from 0.1 Mpc/h (superseded)</td></tr>
-  <tr><td><code>out/gama/</code>, <code>out/mocks/&lt;mock&gt;/</code></td><td>the group and member catalogues that were measured (<code>*_groups.parquet</code>, <code>*_members.parquet</code>)</td></tr>
+  <tr><td><code>out/gama/</code>, <code>out/mocks/&lt;mock&gt;/</code></td><td>the group and member catalogues that were measured (<code>*_groups.parquet</code>, <code>*_members.parquet</code>; <i>pawna only</i>)</td></tr>
 </table>
+<details><summary>All 112 files in <code>wp/</code></summary>
+<ul class="files"><li><a href="wp/ab3000_g00.npz">ab3000_g00</a></li><li><a href="wp/ab3000_g01.npz">ab3000_g01</a></li><li><a href="wp/ab3000_g02.npz">ab3000_g02</a></li><li><a href="wp/ab3000_g03.npz">ab3000_g03</a></li><li><a href="wp/ab3000_g04.npz">ab3000_g04</a></li><li><a href="wp/ab3001_g00.npz">ab3001_g00</a></li><li><a href="wp/ab3001_g01.npz">ab3001_g01</a></li><li><a href="wp/ab3001_g02.npz">ab3001_g02</a></li><li><a href="wp/ab3001_g03.npz">ab3001_g03</a></li><li><a href="wp/ab3001_g04.npz">ab3001_g04</a></li><li><a href="wp/ab3002_g00.npz">ab3002_g00</a></li><li><a href="wp/ab3002_g01.npz">ab3002_g01</a></li><li><a href="wp/ab3002_g02.npz">ab3002_g02</a></li><li><a href="wp/ab3002_g03.npz">ab3002_g03</a></li><li><a href="wp/ab3002_g04.npz">ab3002_g04</a></li><li><a href="wp/ab3003_g00.npz">ab3003_g00</a></li><li><a href="wp/ab3003_g01.npz">ab3003_g01</a></li><li><a href="wp/ab3003_g02.npz">ab3003_g02</a></li><li><a href="wp/ab3003_g03.npz">ab3003_g03</a></li><li><a href="wp/ab3003_g04.npz">ab3003_g04</a></li><li><a href="wp/ab3004_g00.npz">ab3004_g00</a></li><li><a href="wp/ab3004_g01.npz">ab3004_g01</a></li><li><a href="wp/ab3004_g02.npz">ab3004_g02</a></li><li><a href="wp/ab3004_g03.npz">ab3004_g03</a></li><li><a href="wp/ab3004_g04.npz">ab3004_g04</a></li><li><a href="wp/ab3005_g00.npz">ab3005_g00</a></li><li><a href="wp/ab3005_g01.npz">ab3005_g01</a></li><li><a href="wp/ab3005_g02.npz">ab3005_g02</a></li><li><a href="wp/ab3005_g03.npz">ab3005_g03</a></li><li><a href="wp/ab3005_g04.npz">ab3005_g04</a></li><li><a href="wp/ab3007_g00.npz">ab3007_g00</a></li><li><a href="wp/ab3007_g01.npz">ab3007_g01</a></li><li><a href="wp/ab3007_g02.npz">ab3007_g02</a></li><li><a href="wp/ab3007_g03.npz">ab3007_g03</a></li><li><a href="wp/ab3007_g04.npz">ab3007_g04</a></li><li><a href="wp/ab3009_g00.npz">ab3009_g00</a></li><li><a href="wp/ab3009_g01.npz">ab3009_g01</a></li><li><a href="wp/ab3009_g02.npz">ab3009_g02</a></li><li><a href="wp/ab3009_g03.npz">ab3009_g03</a></li><li><a href="wp/ab3009_g04.npz">ab3009_g04</a></li><li><a href="wp/ab3011_g00.npz">ab3011_g00</a></li><li><a href="wp/ab3011_g01.npz">ab3011_g01</a></li><li><a href="wp/ab3011_g02.npz">ab3011_g02</a></li><li><a href="wp/ab3011_g03.npz">ab3011_g03</a></li><li><a href="wp/ab3011_g04.npz">ab3011_g04</a></li><li><a href="wp/ab3012_g00.npz">ab3012_g00</a></li><li><a href="wp/ab3012_g01.npz">ab3012_g01</a></li><li><a href="wp/ab3012_g02.npz">ab3012_g02</a></li><li><a href="wp/ab3012_g03.npz">ab3012_g03</a></li><li><a href="wp/ab3012_g04.npz">ab3012_g04</a></li><li><a href="wp/gama_Tab3000.npz">gama_Tab3000</a></li><li><a href="wp/gama_Tr3.npz">gama_Tr3</a></li><li><a href="wp/r3_satnfw_g00.npz">r3_satnfw_g00</a></li><li><a href="wp/r3_satnfw_g01.npz">r3_satnfw_g01</a></li><li><a href="wp/r3_satnfw_g02.npz">r3_satnfw_g02</a></li><li><a href="wp/r3_satnfw_g03.npz">r3_satnfw_g03</a></li><li><a href="wp/r3_satnfw_g04.npz">r3_satnfw_g04</a></li><li><a href="wp/r3_satnfw_g05.npz">r3_satnfw_g05</a></li><li><a href="wp/r3_satnfw_g06.npz">r3_satnfw_g06</a></li><li><a href="wp/r3_satnfw_g07.npz">r3_satnfw_g07</a></li><li><a href="wp/r3_satnfw_g08.npz">r3_satnfw_g08</a></li><li><a href="wp/r3_satnfw_g09.npz">r3_satnfw_g09</a></li><li><a href="wp/r3_satparticles_g00.npz">r3_satparticles_g00</a></li><li><a href="wp/r3_satparticles_g01.npz">r3_satparticles_g01</a></li><li><a href="wp/r3_satparticles_g02.npz">r3_satparticles_g02</a></li><li><a href="wp/r3_satparticles_g03.npz">r3_satparticles_g03</a></li><li><a href="wp/r3_satparticles_g04.npz">r3_satparticles_g04</a></li><li><a href="wp/r3_satparticles_g05.npz">r3_satparticles_g05</a></li><li><a href="wp/r3_satparticles_g06.npz">r3_satparticles_g06</a></li><li><a href="wp/r3_satparticles_g07.npz">r3_satparticles_g07</a></li><li><a href="wp/r3_satparticles_g08.npz">r3_satparticles_g08</a></li><li><a href="wp/r3_satparticles_g09.npz">r3_satparticles_g09</a></li><li><a href="wp/r4_satnfw_g00.npz">r4_satnfw_g00</a></li><li><a href="wp/r4_satnfw_g01.npz">r4_satnfw_g01</a></li><li><a href="wp/r4_satnfw_g02.npz">r4_satnfw_g02</a></li><li><a href="wp/r4_satnfw_g03.npz">r4_satnfw_g03</a></li><li><a href="wp/r4_satnfw_g04.npz">r4_satnfw_g04</a></li><li><a href="wp/r4_satnfw_g05.npz">r4_satnfw_g05</a></li><li><a href="wp/r4_satnfw_g06.npz">r4_satnfw_g06</a></li><li><a href="wp/r4_satnfw_g07.npz">r4_satnfw_g07</a></li><li><a href="wp/r4_satnfw_g08.npz">r4_satnfw_g08</a></li><li><a href="wp/r4_satnfw_g09.npz">r4_satnfw_g09</a></li><li><a href="wp/r4_satparticles_g00.npz">r4_satparticles_g00</a></li><li><a href="wp/r4_satparticles_g01.npz">r4_satparticles_g01</a></li><li><a href="wp/r4_satparticles_g02.npz">r4_satparticles_g02</a></li><li><a href="wp/r4_satparticles_g03.npz">r4_satparticles_g03</a></li><li><a href="wp/r4_satparticles_g04.npz">r4_satparticles_g04</a></li><li><a href="wp/r4_satparticles_g05.npz">r4_satparticles_g05</a></li><li><a href="wp/r4_satparticles_g06.npz">r4_satparticles_g06</a></li><li><a href="wp/r4_satparticles_g07.npz">r4_satparticles_g07</a></li><li><a href="wp/r4_satparticles_g08.npz">r4_satparticles_g08</a></li><li><a href="wp/r4_satparticles_g09.npz">r4_satparticles_g09</a></li><li><a href="wp/r5_satnfw_g00.npz">r5_satnfw_g00</a></li><li><a href="wp/r5_satnfw_g01.npz">r5_satnfw_g01</a></li><li><a href="wp/r5_satnfw_g02.npz">r5_satnfw_g02</a></li><li><a href="wp/r5_satnfw_g03.npz">r5_satnfw_g03</a></li><li><a href="wp/r5_satnfw_g04.npz">r5_satnfw_g04</a></li><li><a href="wp/r5_satnfw_g05.npz">r5_satnfw_g05</a></li><li><a href="wp/r5_satnfw_g06.npz">r5_satnfw_g06</a></li><li><a href="wp/r5_satnfw_g07.npz">r5_satnfw_g07</a></li><li><a href="wp/r5_satnfw_g08.npz">r5_satnfw_g08</a></li><li><a href="wp/r5_satnfw_g09.npz">r5_satnfw_g09</a></li><li><a href="wp/r5_satparticles_g00.npz">r5_satparticles_g00</a></li><li><a href="wp/r5_satparticles_g01.npz">r5_satparticles_g01</a></li><li><a href="wp/r5_satparticles_g02.npz">r5_satparticles_g02</a></li><li><a href="wp/r5_satparticles_g03.npz">r5_satparticles_g03</a></li><li><a href="wp/r5_satparticles_g04.npz">r5_satparticles_g04</a></li><li><a href="wp/r5_satparticles_g05.npz">r5_satparticles_g05</a></li><li><a href="wp/r5_satparticles_g06.npz">r5_satparticles_g06</a></li><li><a href="wp/r5_satparticles_g07.npz">r5_satparticles_g07</a></li><li><a href="wp/r5_satparticles_g08.npz">r5_satparticles_g08</a></li><li><a href="wp/r5_satparticles_g09.npz">r5_satparticles_g09</a></li></ul></details>
+<details><summary>All 112 files in <code>wp_z05/</code></summary>
+<ul class="files"><li><a href="wp_z05/ab3000_g00.npz">ab3000_g00</a></li><li><a href="wp_z05/ab3000_g01.npz">ab3000_g01</a></li><li><a href="wp_z05/ab3000_g02.npz">ab3000_g02</a></li><li><a href="wp_z05/ab3000_g03.npz">ab3000_g03</a></li><li><a href="wp_z05/ab3000_g04.npz">ab3000_g04</a></li><li><a href="wp_z05/ab3001_g00.npz">ab3001_g00</a></li><li><a href="wp_z05/ab3001_g01.npz">ab3001_g01</a></li><li><a href="wp_z05/ab3001_g02.npz">ab3001_g02</a></li><li><a href="wp_z05/ab3001_g03.npz">ab3001_g03</a></li><li><a href="wp_z05/ab3001_g04.npz">ab3001_g04</a></li><li><a href="wp_z05/ab3002_g00.npz">ab3002_g00</a></li><li><a href="wp_z05/ab3002_g01.npz">ab3002_g01</a></li><li><a href="wp_z05/ab3002_g02.npz">ab3002_g02</a></li><li><a href="wp_z05/ab3002_g03.npz">ab3002_g03</a></li><li><a href="wp_z05/ab3002_g04.npz">ab3002_g04</a></li><li><a href="wp_z05/ab3003_g00.npz">ab3003_g00</a></li><li><a href="wp_z05/ab3003_g01.npz">ab3003_g01</a></li><li><a href="wp_z05/ab3003_g02.npz">ab3003_g02</a></li><li><a href="wp_z05/ab3003_g03.npz">ab3003_g03</a></li><li><a href="wp_z05/ab3003_g04.npz">ab3003_g04</a></li><li><a href="wp_z05/ab3004_g00.npz">ab3004_g00</a></li><li><a href="wp_z05/ab3004_g01.npz">ab3004_g01</a></li><li><a href="wp_z05/ab3004_g02.npz">ab3004_g02</a></li><li><a href="wp_z05/ab3004_g03.npz">ab3004_g03</a></li><li><a href="wp_z05/ab3004_g04.npz">ab3004_g04</a></li><li><a href="wp_z05/ab3005_g00.npz">ab3005_g00</a></li><li><a href="wp_z05/ab3005_g01.npz">ab3005_g01</a></li><li><a href="wp_z05/ab3005_g02.npz">ab3005_g02</a></li><li><a href="wp_z05/ab3005_g03.npz">ab3005_g03</a></li><li><a href="wp_z05/ab3005_g04.npz">ab3005_g04</a></li><li><a href="wp_z05/ab3007_g00.npz">ab3007_g00</a></li><li><a href="wp_z05/ab3007_g01.npz">ab3007_g01</a></li><li><a href="wp_z05/ab3007_g02.npz">ab3007_g02</a></li><li><a href="wp_z05/ab3007_g03.npz">ab3007_g03</a></li><li><a href="wp_z05/ab3007_g04.npz">ab3007_g04</a></li><li><a href="wp_z05/ab3009_g00.npz">ab3009_g00</a></li><li><a href="wp_z05/ab3009_g01.npz">ab3009_g01</a></li><li><a href="wp_z05/ab3009_g02.npz">ab3009_g02</a></li><li><a href="wp_z05/ab3009_g03.npz">ab3009_g03</a></li><li><a href="wp_z05/ab3009_g04.npz">ab3009_g04</a></li><li><a href="wp_z05/ab3011_g00.npz">ab3011_g00</a></li><li><a href="wp_z05/ab3011_g01.npz">ab3011_g01</a></li><li><a href="wp_z05/ab3011_g02.npz">ab3011_g02</a></li><li><a href="wp_z05/ab3011_g03.npz">ab3011_g03</a></li><li><a href="wp_z05/ab3011_g04.npz">ab3011_g04</a></li><li><a href="wp_z05/ab3012_g00.npz">ab3012_g00</a></li><li><a href="wp_z05/ab3012_g01.npz">ab3012_g01</a></li><li><a href="wp_z05/ab3012_g02.npz">ab3012_g02</a></li><li><a href="wp_z05/ab3012_g03.npz">ab3012_g03</a></li><li><a href="wp_z05/ab3012_g04.npz">ab3012_g04</a></li><li><a href="wp_z05/gama_Tab3000.npz">gama_Tab3000</a></li><li><a href="wp_z05/gama_Tr3.npz">gama_Tr3</a></li><li><a href="wp_z05/r3_satnfw_g00.npz">r3_satnfw_g00</a></li><li><a href="wp_z05/r3_satnfw_g01.npz">r3_satnfw_g01</a></li><li><a href="wp_z05/r3_satnfw_g02.npz">r3_satnfw_g02</a></li><li><a href="wp_z05/r3_satnfw_g03.npz">r3_satnfw_g03</a></li><li><a href="wp_z05/r3_satnfw_g04.npz">r3_satnfw_g04</a></li><li><a href="wp_z05/r3_satnfw_g05.npz">r3_satnfw_g05</a></li><li><a href="wp_z05/r3_satnfw_g06.npz">r3_satnfw_g06</a></li><li><a href="wp_z05/r3_satnfw_g07.npz">r3_satnfw_g07</a></li><li><a href="wp_z05/r3_satnfw_g08.npz">r3_satnfw_g08</a></li><li><a href="wp_z05/r3_satnfw_g09.npz">r3_satnfw_g09</a></li><li><a href="wp_z05/r3_satparticles_g00.npz">r3_satparticles_g00</a></li><li><a href="wp_z05/r3_satparticles_g01.npz">r3_satparticles_g01</a></li><li><a href="wp_z05/r3_satparticles_g02.npz">r3_satparticles_g02</a></li><li><a href="wp_z05/r3_satparticles_g03.npz">r3_satparticles_g03</a></li><li><a href="wp_z05/r3_satparticles_g04.npz">r3_satparticles_g04</a></li><li><a href="wp_z05/r3_satparticles_g05.npz">r3_satparticles_g05</a></li><li><a href="wp_z05/r3_satparticles_g06.npz">r3_satparticles_g06</a></li><li><a href="wp_z05/r3_satparticles_g07.npz">r3_satparticles_g07</a></li><li><a href="wp_z05/r3_satparticles_g08.npz">r3_satparticles_g08</a></li><li><a href="wp_z05/r3_satparticles_g09.npz">r3_satparticles_g09</a></li><li><a href="wp_z05/r4_satnfw_g00.npz">r4_satnfw_g00</a></li><li><a href="wp_z05/r4_satnfw_g01.npz">r4_satnfw_g01</a></li><li><a href="wp_z05/r4_satnfw_g02.npz">r4_satnfw_g02</a></li><li><a href="wp_z05/r4_satnfw_g03.npz">r4_satnfw_g03</a></li><li><a href="wp_z05/r4_satnfw_g04.npz">r4_satnfw_g04</a></li><li><a href="wp_z05/r4_satnfw_g05.npz">r4_satnfw_g05</a></li><li><a href="wp_z05/r4_satnfw_g06.npz">r4_satnfw_g06</a></li><li><a href="wp_z05/r4_satnfw_g07.npz">r4_satnfw_g07</a></li><li><a href="wp_z05/r4_satnfw_g08.npz">r4_satnfw_g08</a></li><li><a href="wp_z05/r4_satnfw_g09.npz">r4_satnfw_g09</a></li><li><a href="wp_z05/r4_satparticles_g00.npz">r4_satparticles_g00</a></li><li><a href="wp_z05/r4_satparticles_g01.npz">r4_satparticles_g01</a></li><li><a href="wp_z05/r4_satparticles_g02.npz">r4_satparticles_g02</a></li><li><a href="wp_z05/r4_satparticles_g03.npz">r4_satparticles_g03</a></li><li><a href="wp_z05/r4_satparticles_g04.npz">r4_satparticles_g04</a></li><li><a href="wp_z05/r4_satparticles_g05.npz">r4_satparticles_g05</a></li><li><a href="wp_z05/r4_satparticles_g06.npz">r4_satparticles_g06</a></li><li><a href="wp_z05/r4_satparticles_g07.npz">r4_satparticles_g07</a></li><li><a href="wp_z05/r4_satparticles_g08.npz">r4_satparticles_g08</a></li><li><a href="wp_z05/r4_satparticles_g09.npz">r4_satparticles_g09</a></li><li><a href="wp_z05/r5_satnfw_g00.npz">r5_satnfw_g00</a></li><li><a href="wp_z05/r5_satnfw_g01.npz">r5_satnfw_g01</a></li><li><a href="wp_z05/r5_satnfw_g02.npz">r5_satnfw_g02</a></li><li><a href="wp_z05/r5_satnfw_g03.npz">r5_satnfw_g03</a></li><li><a href="wp_z05/r5_satnfw_g04.npz">r5_satnfw_g04</a></li><li><a href="wp_z05/r5_satnfw_g05.npz">r5_satnfw_g05</a></li><li><a href="wp_z05/r5_satnfw_g06.npz">r5_satnfw_g06</a></li><li><a href="wp_z05/r5_satnfw_g07.npz">r5_satnfw_g07</a></li><li><a href="wp_z05/r5_satnfw_g08.npz">r5_satnfw_g08</a></li><li><a href="wp_z05/r5_satnfw_g09.npz">r5_satnfw_g09</a></li><li><a href="wp_z05/r5_satparticles_g00.npz">r5_satparticles_g00</a></li><li><a href="wp_z05/r5_satparticles_g01.npz">r5_satparticles_g01</a></li><li><a href="wp_z05/r5_satparticles_g02.npz">r5_satparticles_g02</a></li><li><a href="wp_z05/r5_satparticles_g03.npz">r5_satparticles_g03</a></li><li><a href="wp_z05/r5_satparticles_g04.npz">r5_satparticles_g04</a></li><li><a href="wp_z05/r5_satparticles_g05.npz">r5_satparticles_g05</a></li><li><a href="wp_z05/r5_satparticles_g06.npz">r5_satparticles_g06</a></li><li><a href="wp_z05/r5_satparticles_g07.npz">r5_satparticles_g07</a></li><li><a href="wp_z05/r5_satparticles_g08.npz">r5_satparticles_g08</a></li><li><a href="wp_z05/r5_satparticles_g09.npz">r5_satparticles_g09</a></li></ul></details>
+<details><summary>All 112 files in <code>wpjk/</code></summary>
+<ul class="files"><li><a href="wpjk/ab3000_g00.npz">ab3000_g00</a></li><li><a href="wpjk/ab3000_g01.npz">ab3000_g01</a></li><li><a href="wpjk/ab3000_g02.npz">ab3000_g02</a></li><li><a href="wpjk/ab3000_g03.npz">ab3000_g03</a></li><li><a href="wpjk/ab3000_g04.npz">ab3000_g04</a></li><li><a href="wpjk/ab3001_g00.npz">ab3001_g00</a></li><li><a href="wpjk/ab3001_g01.npz">ab3001_g01</a></li><li><a href="wpjk/ab3001_g02.npz">ab3001_g02</a></li><li><a href="wpjk/ab3001_g03.npz">ab3001_g03</a></li><li><a href="wpjk/ab3001_g04.npz">ab3001_g04</a></li><li><a href="wpjk/ab3002_g00.npz">ab3002_g00</a></li><li><a href="wpjk/ab3002_g01.npz">ab3002_g01</a></li><li><a href="wpjk/ab3002_g02.npz">ab3002_g02</a></li><li><a href="wpjk/ab3002_g03.npz">ab3002_g03</a></li><li><a href="wpjk/ab3002_g04.npz">ab3002_g04</a></li><li><a href="wpjk/ab3003_g00.npz">ab3003_g00</a></li><li><a href="wpjk/ab3003_g01.npz">ab3003_g01</a></li><li><a href="wpjk/ab3003_g02.npz">ab3003_g02</a></li><li><a href="wpjk/ab3003_g03.npz">ab3003_g03</a></li><li><a href="wpjk/ab3003_g04.npz">ab3003_g04</a></li><li><a href="wpjk/ab3004_g00.npz">ab3004_g00</a></li><li><a href="wpjk/ab3004_g01.npz">ab3004_g01</a></li><li><a href="wpjk/ab3004_g02.npz">ab3004_g02</a></li><li><a href="wpjk/ab3004_g03.npz">ab3004_g03</a></li><li><a href="wpjk/ab3004_g04.npz">ab3004_g04</a></li><li><a href="wpjk/ab3005_g00.npz">ab3005_g00</a></li><li><a href="wpjk/ab3005_g01.npz">ab3005_g01</a></li><li><a href="wpjk/ab3005_g02.npz">ab3005_g02</a></li><li><a href="wpjk/ab3005_g03.npz">ab3005_g03</a></li><li><a href="wpjk/ab3005_g04.npz">ab3005_g04</a></li><li><a href="wpjk/ab3007_g00.npz">ab3007_g00</a></li><li><a href="wpjk/ab3007_g01.npz">ab3007_g01</a></li><li><a href="wpjk/ab3007_g02.npz">ab3007_g02</a></li><li><a href="wpjk/ab3007_g03.npz">ab3007_g03</a></li><li><a href="wpjk/ab3007_g04.npz">ab3007_g04</a></li><li><a href="wpjk/ab3009_g00.npz">ab3009_g00</a></li><li><a href="wpjk/ab3009_g01.npz">ab3009_g01</a></li><li><a href="wpjk/ab3009_g02.npz">ab3009_g02</a></li><li><a href="wpjk/ab3009_g03.npz">ab3009_g03</a></li><li><a href="wpjk/ab3009_g04.npz">ab3009_g04</a></li><li><a href="wpjk/ab3011_g00.npz">ab3011_g00</a></li><li><a href="wpjk/ab3011_g01.npz">ab3011_g01</a></li><li><a href="wpjk/ab3011_g02.npz">ab3011_g02</a></li><li><a href="wpjk/ab3011_g03.npz">ab3011_g03</a></li><li><a href="wpjk/ab3011_g04.npz">ab3011_g04</a></li><li><a href="wpjk/ab3012_g00.npz">ab3012_g00</a></li><li><a href="wpjk/ab3012_g01.npz">ab3012_g01</a></li><li><a href="wpjk/ab3012_g02.npz">ab3012_g02</a></li><li><a href="wpjk/ab3012_g03.npz">ab3012_g03</a></li><li><a href="wpjk/ab3012_g04.npz">ab3012_g04</a></li><li><a href="wpjk/gama_Tab3000.npz">gama_Tab3000</a></li><li><a href="wpjk/gama_Tr3.npz">gama_Tr3</a></li><li><a href="wpjk/r3_satnfw_g00.npz">r3_satnfw_g00</a></li><li><a href="wpjk/r3_satnfw_g01.npz">r3_satnfw_g01</a></li><li><a href="wpjk/r3_satnfw_g02.npz">r3_satnfw_g02</a></li><li><a href="wpjk/r3_satnfw_g03.npz">r3_satnfw_g03</a></li><li><a href="wpjk/r3_satnfw_g04.npz">r3_satnfw_g04</a></li><li><a href="wpjk/r3_satnfw_g05.npz">r3_satnfw_g05</a></li><li><a href="wpjk/r3_satnfw_g06.npz">r3_satnfw_g06</a></li><li><a href="wpjk/r3_satnfw_g07.npz">r3_satnfw_g07</a></li><li><a href="wpjk/r3_satnfw_g08.npz">r3_satnfw_g08</a></li><li><a href="wpjk/r3_satnfw_g09.npz">r3_satnfw_g09</a></li><li><a href="wpjk/r3_satparticles_g00.npz">r3_satparticles_g00</a></li><li><a href="wpjk/r3_satparticles_g01.npz">r3_satparticles_g01</a></li><li><a href="wpjk/r3_satparticles_g02.npz">r3_satparticles_g02</a></li><li><a href="wpjk/r3_satparticles_g03.npz">r3_satparticles_g03</a></li><li><a href="wpjk/r3_satparticles_g04.npz">r3_satparticles_g04</a></li><li><a href="wpjk/r3_satparticles_g05.npz">r3_satparticles_g05</a></li><li><a href="wpjk/r3_satparticles_g06.npz">r3_satparticles_g06</a></li><li><a href="wpjk/r3_satparticles_g07.npz">r3_satparticles_g07</a></li><li><a href="wpjk/r3_satparticles_g08.npz">r3_satparticles_g08</a></li><li><a href="wpjk/r3_satparticles_g09.npz">r3_satparticles_g09</a></li><li><a href="wpjk/r4_satnfw_g00.npz">r4_satnfw_g00</a></li><li><a href="wpjk/r4_satnfw_g01.npz">r4_satnfw_g01</a></li><li><a href="wpjk/r4_satnfw_g02.npz">r4_satnfw_g02</a></li><li><a href="wpjk/r4_satnfw_g03.npz">r4_satnfw_g03</a></li><li><a href="wpjk/r4_satnfw_g04.npz">r4_satnfw_g04</a></li><li><a href="wpjk/r4_satnfw_g05.npz">r4_satnfw_g05</a></li><li><a href="wpjk/r4_satnfw_g06.npz">r4_satnfw_g06</a></li><li><a href="wpjk/r4_satnfw_g07.npz">r4_satnfw_g07</a></li><li><a href="wpjk/r4_satnfw_g08.npz">r4_satnfw_g08</a></li><li><a href="wpjk/r4_satnfw_g09.npz">r4_satnfw_g09</a></li><li><a href="wpjk/r4_satparticles_g00.npz">r4_satparticles_g00</a></li><li><a href="wpjk/r4_satparticles_g01.npz">r4_satparticles_g01</a></li><li><a href="wpjk/r4_satparticles_g02.npz">r4_satparticles_g02</a></li><li><a href="wpjk/r4_satparticles_g03.npz">r4_satparticles_g03</a></li><li><a href="wpjk/r4_satparticles_g04.npz">r4_satparticles_g04</a></li><li><a href="wpjk/r4_satparticles_g05.npz">r4_satparticles_g05</a></li><li><a href="wpjk/r4_satparticles_g06.npz">r4_satparticles_g06</a></li><li><a href="wpjk/r4_satparticles_g07.npz">r4_satparticles_g07</a></li><li><a href="wpjk/r4_satparticles_g08.npz">r4_satparticles_g08</a></li><li><a href="wpjk/r4_satparticles_g09.npz">r4_satparticles_g09</a></li><li><a href="wpjk/r5_satnfw_g00.npz">r5_satnfw_g00</a></li><li><a href="wpjk/r5_satnfw_g01.npz">r5_satnfw_g01</a></li><li><a href="wpjk/r5_satnfw_g02.npz">r5_satnfw_g02</a></li><li><a href="wpjk/r5_satnfw_g03.npz">r5_satnfw_g03</a></li><li><a href="wpjk/r5_satnfw_g04.npz">r5_satnfw_g04</a></li><li><a href="wpjk/r5_satnfw_g05.npz">r5_satnfw_g05</a></li><li><a href="wpjk/r5_satnfw_g06.npz">r5_satnfw_g06</a></li><li><a href="wpjk/r5_satnfw_g07.npz">r5_satnfw_g07</a></li><li><a href="wpjk/r5_satnfw_g08.npz">r5_satnfw_g08</a></li><li><a href="wpjk/r5_satnfw_g09.npz">r5_satnfw_g09</a></li><li><a href="wpjk/r5_satparticles_g00.npz">r5_satparticles_g00</a></li><li><a href="wpjk/r5_satparticles_g01.npz">r5_satparticles_g01</a></li><li><a href="wpjk/r5_satparticles_g02.npz">r5_satparticles_g02</a></li><li><a href="wpjk/r5_satparticles_g03.npz">r5_satparticles_g03</a></li><li><a href="wpjk/r5_satparticles_g04.npz">r5_satparticles_g04</a></li><li><a href="wpjk/r5_satparticles_g05.npz">r5_satparticles_g05</a></li><li><a href="wpjk/r5_satparticles_g06.npz">r5_satparticles_g06</a></li><li><a href="wpjk/r5_satparticles_g07.npz">r5_satparticles_g07</a></li><li><a href="wpjk/r5_satparticles_g08.npz">r5_satparticles_g08</a></li><li><a href="wpjk/r5_satparticles_g09.npz">r5_satparticles_g09</a></li></ul></details>
+<details><summary>All 112 files in <code>wpjk_z05/</code></summary>
+<ul class="files"><li><a href="wpjk_z05/ab3000_g00.npz">ab3000_g00</a></li><li><a href="wpjk_z05/ab3000_g01.npz">ab3000_g01</a></li><li><a href="wpjk_z05/ab3000_g02.npz">ab3000_g02</a></li><li><a href="wpjk_z05/ab3000_g03.npz">ab3000_g03</a></li><li><a href="wpjk_z05/ab3000_g04.npz">ab3000_g04</a></li><li><a href="wpjk_z05/ab3001_g00.npz">ab3001_g00</a></li><li><a href="wpjk_z05/ab3001_g01.npz">ab3001_g01</a></li><li><a href="wpjk_z05/ab3001_g02.npz">ab3001_g02</a></li><li><a href="wpjk_z05/ab3001_g03.npz">ab3001_g03</a></li><li><a href="wpjk_z05/ab3001_g04.npz">ab3001_g04</a></li><li><a href="wpjk_z05/ab3002_g00.npz">ab3002_g00</a></li><li><a href="wpjk_z05/ab3002_g01.npz">ab3002_g01</a></li><li><a href="wpjk_z05/ab3002_g02.npz">ab3002_g02</a></li><li><a href="wpjk_z05/ab3002_g03.npz">ab3002_g03</a></li><li><a href="wpjk_z05/ab3002_g04.npz">ab3002_g04</a></li><li><a href="wpjk_z05/ab3003_g00.npz">ab3003_g00</a></li><li><a href="wpjk_z05/ab3003_g01.npz">ab3003_g01</a></li><li><a href="wpjk_z05/ab3003_g02.npz">ab3003_g02</a></li><li><a href="wpjk_z05/ab3003_g03.npz">ab3003_g03</a></li><li><a href="wpjk_z05/ab3003_g04.npz">ab3003_g04</a></li><li><a href="wpjk_z05/ab3004_g00.npz">ab3004_g00</a></li><li><a href="wpjk_z05/ab3004_g01.npz">ab3004_g01</a></li><li><a href="wpjk_z05/ab3004_g02.npz">ab3004_g02</a></li><li><a href="wpjk_z05/ab3004_g03.npz">ab3004_g03</a></li><li><a href="wpjk_z05/ab3004_g04.npz">ab3004_g04</a></li><li><a href="wpjk_z05/ab3005_g00.npz">ab3005_g00</a></li><li><a href="wpjk_z05/ab3005_g01.npz">ab3005_g01</a></li><li><a href="wpjk_z05/ab3005_g02.npz">ab3005_g02</a></li><li><a href="wpjk_z05/ab3005_g03.npz">ab3005_g03</a></li><li><a href="wpjk_z05/ab3005_g04.npz">ab3005_g04</a></li><li><a href="wpjk_z05/ab3007_g00.npz">ab3007_g00</a></li><li><a href="wpjk_z05/ab3007_g01.npz">ab3007_g01</a></li><li><a href="wpjk_z05/ab3007_g02.npz">ab3007_g02</a></li><li><a href="wpjk_z05/ab3007_g03.npz">ab3007_g03</a></li><li><a href="wpjk_z05/ab3007_g04.npz">ab3007_g04</a></li><li><a href="wpjk_z05/ab3009_g00.npz">ab3009_g00</a></li><li><a href="wpjk_z05/ab3009_g01.npz">ab3009_g01</a></li><li><a href="wpjk_z05/ab3009_g02.npz">ab3009_g02</a></li><li><a href="wpjk_z05/ab3009_g03.npz">ab3009_g03</a></li><li><a href="wpjk_z05/ab3009_g04.npz">ab3009_g04</a></li><li><a href="wpjk_z05/ab3011_g00.npz">ab3011_g00</a></li><li><a href="wpjk_z05/ab3011_g01.npz">ab3011_g01</a></li><li><a href="wpjk_z05/ab3011_g02.npz">ab3011_g02</a></li><li><a href="wpjk_z05/ab3011_g03.npz">ab3011_g03</a></li><li><a href="wpjk_z05/ab3011_g04.npz">ab3011_g04</a></li><li><a href="wpjk_z05/ab3012_g00.npz">ab3012_g00</a></li><li><a href="wpjk_z05/ab3012_g01.npz">ab3012_g01</a></li><li><a href="wpjk_z05/ab3012_g02.npz">ab3012_g02</a></li><li><a href="wpjk_z05/ab3012_g03.npz">ab3012_g03</a></li><li><a href="wpjk_z05/ab3012_g04.npz">ab3012_g04</a></li><li><a href="wpjk_z05/gama_Tab3000.npz">gama_Tab3000</a></li><li><a href="wpjk_z05/gama_Tr3.npz">gama_Tr3</a></li><li><a href="wpjk_z05/r3_satnfw_g00.npz">r3_satnfw_g00</a></li><li><a href="wpjk_z05/r3_satnfw_g01.npz">r3_satnfw_g01</a></li><li><a href="wpjk_z05/r3_satnfw_g02.npz">r3_satnfw_g02</a></li><li><a href="wpjk_z05/r3_satnfw_g03.npz">r3_satnfw_g03</a></li><li><a href="wpjk_z05/r3_satnfw_g04.npz">r3_satnfw_g04</a></li><li><a href="wpjk_z05/r3_satnfw_g05.npz">r3_satnfw_g05</a></li><li><a href="wpjk_z05/r3_satnfw_g06.npz">r3_satnfw_g06</a></li><li><a href="wpjk_z05/r3_satnfw_g07.npz">r3_satnfw_g07</a></li><li><a href="wpjk_z05/r3_satnfw_g08.npz">r3_satnfw_g08</a></li><li><a href="wpjk_z05/r3_satnfw_g09.npz">r3_satnfw_g09</a></li><li><a href="wpjk_z05/r3_satparticles_g00.npz">r3_satparticles_g00</a></li><li><a href="wpjk_z05/r3_satparticles_g01.npz">r3_satparticles_g01</a></li><li><a href="wpjk_z05/r3_satparticles_g02.npz">r3_satparticles_g02</a></li><li><a href="wpjk_z05/r3_satparticles_g03.npz">r3_satparticles_g03</a></li><li><a href="wpjk_z05/r3_satparticles_g04.npz">r3_satparticles_g04</a></li><li><a href="wpjk_z05/r3_satparticles_g05.npz">r3_satparticles_g05</a></li><li><a href="wpjk_z05/r3_satparticles_g06.npz">r3_satparticles_g06</a></li><li><a href="wpjk_z05/r3_satparticles_g07.npz">r3_satparticles_g07</a></li><li><a href="wpjk_z05/r3_satparticles_g08.npz">r3_satparticles_g08</a></li><li><a href="wpjk_z05/r3_satparticles_g09.npz">r3_satparticles_g09</a></li><li><a href="wpjk_z05/r4_satnfw_g00.npz">r4_satnfw_g00</a></li><li><a href="wpjk_z05/r4_satnfw_g01.npz">r4_satnfw_g01</a></li><li><a href="wpjk_z05/r4_satnfw_g02.npz">r4_satnfw_g02</a></li><li><a href="wpjk_z05/r4_satnfw_g03.npz">r4_satnfw_g03</a></li><li><a href="wpjk_z05/r4_satnfw_g04.npz">r4_satnfw_g04</a></li><li><a href="wpjk_z05/r4_satnfw_g05.npz">r4_satnfw_g05</a></li><li><a href="wpjk_z05/r4_satnfw_g06.npz">r4_satnfw_g06</a></li><li><a href="wpjk_z05/r4_satnfw_g07.npz">r4_satnfw_g07</a></li><li><a href="wpjk_z05/r4_satnfw_g08.npz">r4_satnfw_g08</a></li><li><a href="wpjk_z05/r4_satnfw_g09.npz">r4_satnfw_g09</a></li><li><a href="wpjk_z05/r4_satparticles_g00.npz">r4_satparticles_g00</a></li><li><a href="wpjk_z05/r4_satparticles_g01.npz">r4_satparticles_g01</a></li><li><a href="wpjk_z05/r4_satparticles_g02.npz">r4_satparticles_g02</a></li><li><a href="wpjk_z05/r4_satparticles_g03.npz">r4_satparticles_g03</a></li><li><a href="wpjk_z05/r4_satparticles_g04.npz">r4_satparticles_g04</a></li><li><a href="wpjk_z05/r4_satparticles_g05.npz">r4_satparticles_g05</a></li><li><a href="wpjk_z05/r4_satparticles_g06.npz">r4_satparticles_g06</a></li><li><a href="wpjk_z05/r4_satparticles_g07.npz">r4_satparticles_g07</a></li><li><a href="wpjk_z05/r4_satparticles_g08.npz">r4_satparticles_g08</a></li><li><a href="wpjk_z05/r4_satparticles_g09.npz">r4_satparticles_g09</a></li><li><a href="wpjk_z05/r5_satnfw_g00.npz">r5_satnfw_g00</a></li><li><a href="wpjk_z05/r5_satnfw_g01.npz">r5_satnfw_g01</a></li><li><a href="wpjk_z05/r5_satnfw_g02.npz">r5_satnfw_g02</a></li><li><a href="wpjk_z05/r5_satnfw_g03.npz">r5_satnfw_g03</a></li><li><a href="wpjk_z05/r5_satnfw_g04.npz">r5_satnfw_g04</a></li><li><a href="wpjk_z05/r5_satnfw_g05.npz">r5_satnfw_g05</a></li><li><a href="wpjk_z05/r5_satnfw_g06.npz">r5_satnfw_g06</a></li><li><a href="wpjk_z05/r5_satnfw_g07.npz">r5_satnfw_g07</a></li><li><a href="wpjk_z05/r5_satnfw_g08.npz">r5_satnfw_g08</a></li><li><a href="wpjk_z05/r5_satnfw_g09.npz">r5_satnfw_g09</a></li><li><a href="wpjk_z05/r5_satparticles_g00.npz">r5_satparticles_g00</a></li><li><a href="wpjk_z05/r5_satparticles_g01.npz">r5_satparticles_g01</a></li><li><a href="wpjk_z05/r5_satparticles_g02.npz">r5_satparticles_g02</a></li><li><a href="wpjk_z05/r5_satparticles_g03.npz">r5_satparticles_g03</a></li><li><a href="wpjk_z05/r5_satparticles_g04.npz">r5_satparticles_g04</a></li><li><a href="wpjk_z05/r5_satparticles_g05.npz">r5_satparticles_g05</a></li><li><a href="wpjk_z05/r5_satparticles_g06.npz">r5_satparticles_g06</a></li><li><a href="wpjk_z05/r5_satparticles_g07.npz">r5_satparticles_g07</a></li><li><a href="wpjk_z05/r5_satparticles_g08.npz">r5_satparticles_g08</a></li><li><a href="wpjk_z05/r5_satparticles_g09.npz">r5_satparticles_g09</a></li></ul></details>
+
 <table>
   <tr><th>&lt;name&gt;</th><th>Catalogue</th><th>Family</th></tr>
   <tr><td><code>gama_Tr3</code>, <code>gama_Tab3000</code></td><td>GAMA DR4 with the Sahyadri-trained or AbacusSummit-trained mass model</td><td>data</td></tr>
@@ -193,11 +231,26 @@ and <code>P</code> is a parent, <code>all</code> or <code>sel</code>.</p>
 
 <h2 id="load">7. Loading one file</h2>
 <p>Copy the files locally (9 MB for <code>wpjk</code>) or run on pawna with
-<code>/user/shadab/nessie_prod/env/bin/python</code>. The files need only numpy.</p>
+<code>/user/shadab/nessie_prod/env/bin/python</code>. The files need only numpy. To work from the web
+copy, download the files first:</p>
+<pre><code>import os, urllib.request
+BASE = "https://www.tifr.res.in/~shadab.alam/data_tmp/gama_group"
+W = "gama_group"                            # local mirror with the same layout
+
+def fetch(rel):
+    out = os.path.join(W, rel)
+    if not os.path.exists(out):
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        urllib.request.urlretrieve(f"{BASE}/{rel}", out)
+    return out
+
+fetch("abacus_all/plots/cov_abacus_all_z05.npz")
+for name in ("gama_Tr3", "gama_Tab3000"):
+    fetch(f"wp_z05/{name}.npz"); fetch(f"wpjk_z05/{name}.npz")</code></pre>
+<p>On pawna, set <code>W = "/user/shadab/gama_groups"</code> instead. The examples below use <code>W</code>.</p>
 <pre><code>import json
 import numpy as np
 
-W = "/user/shadab/gama_groups"
 d = np.load(f"{W}/wp/gama_Tr3.npz")
 
 e  = d["rp_edges"]
@@ -229,7 +282,6 @@ would double-count.</p>
 <pre><code>import glob, os
 import numpy as np
 
-W = "/user/shadab/gama_groups"
 S = "all"                                  # any of the eight samples
 
 def family(name):
@@ -254,6 +306,8 @@ C_mock = R.T @ R / (len(R) - len(pool))
 sig = np.sqrt(np.diag(C_mock))
 corr = C_mock / np.outer(sig, sig)</code></pre>
 
+<figure><a href="wp/plots/fig_wp.png"><img src="wp/plots/fig_wp.png" alt="GAMA (black) against the three mock families (bands: 16–84% of the copies), 0.02 &lt; z &lt; 0.4, with the tertile/parent ratios." loading="lazy"></a>
+<figcaption>GAMA (black) against the three mock families (bands: 16–84% of the copies), 0.02 &lt; z &lt; 0.4, with the tertile/parent ratios. <a href="wp/plots/fig_wp.png">(full size)</a></figcaption></figure>
 <h3>8b. Jackknife covariance of one catalogue</h3>
 <pre><code>def jackknife_cov(wp_jk):
     """wp_jk: (Nreg, Nbin) delete-one estimates -> (Nbin, Nbin) covariance"""
@@ -330,6 +384,12 @@ X = np.array([np.load(f)[f"wp_{S}"] for f in sorted(glob.glob(f"{W}/abacus_all/w
 Ci = np.linalg.inv(c[f"cov_{S}"]) * (N - 30 - 2) / (N - 1)
 c2 = np.einsum("ij,jk,ik->i", X - X.mean(0), Ci, X - X.mean(0))
 print("PTE from the mocks:", np.mean(c2 >= chi2(dv, c[f"cov_{S}"], N, 30)))</code></pre>
+<figure><a href="abacus_all/plots/fig_cov_all_sigma.png"><img src="abacus_all/plots/fig_cov_all_sigma.png" alt="Error on w<sub>p</sub> relative to all 1298 phases, 0.02 &lt; z &lt; 0.4. Blue bands: subsets of 50, 100 and 300 phases; orange: the 10 phases × 5 copies and the scatter within a phase; black: GAMA jackknife." loading="lazy"></a>
+<figcaption>Error on w<sub>p</sub> relative to all 1298 phases, 0.02 &lt; z &lt; 0.4. Blue bands: subsets of 50, 100 and 300 phases; orange: the 10 phases × 5 copies and the scatter within a phase; black: GAMA jackknife. <a href="abacus_all/plots/fig_cov_all_sigma.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_rich.png"><img src="abacus_all/plots/fig_cov_all_rich.png" alt="The rich-cluster tail at 0.02 &lt; z &lt; 0.4: w<sub>p</sub> at 0.3–1 Mpc/h against the richest group at 0.02 &lt; z &lt; 0.06, and σ when such phases are left out." loading="lazy"></a>
+<figcaption>The rich-cluster tail at 0.02 &lt; z &lt; 0.4: w<sub>p</sub> at 0.3–1 Mpc/h against the richest group at 0.02 &lt; z &lt; 0.06, and σ when such phases are left out. <a href="abacus_all/plots/fig_cov_all_rich.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_chi2.png"><img src="abacus_all/plots/fig_cov_all_chi2.png" alt="χ² of each phase against the mean of the others (histogram) and the χ² distribution (curve), 0.02 &lt; z &lt; 0.4; red: GAMA." loading="lazy"></a>
+<figcaption>χ² of each phase against the mean of the others (histogram) and the χ² distribution (curve), 0.02 &lt; z &lt; 0.4; red: GAMA. <a href="abacus_all/plots/fig_cov_all_chi2.png">(full size)</a></figcaption></figure>
 <p>Loading 1298 files with <code>np.load</code> in one list comprehension keeps every file open and
 hits the open-file limit. Copy the arrays you need, or use <code>with np.load(f) as z:</code>.</p>
 
@@ -369,6 +429,10 @@ jackknife reproduces.</p>
       about 0.03 Mpc/h (about 10 arcsec at z = 0.2) are where GAMA photometric blending can matter.</li>
 </ul>
 
+<figure><a href="wpjk/plots/fig_cov_sigma.png"><img src="wpjk/plots/fig_cov_sigma.png" alt="Jackknife error over mock-to-mock scatter, per family (0.02 &lt; z &lt; 0.4); black: GAMA jackknife over the pooled mock scatter." loading="lazy"></a>
+<figcaption>Jackknife error over mock-to-mock scatter, per family (0.02 &lt; z &lt; 0.4); black: GAMA jackknife over the pooled mock scatter. <a href="wpjk/plots/fig_cov_sigma.png">(full size)</a></figcaption></figure>
+<figure><a href="wpjk/plots/fig_cov_corr.png"><img src="wpjk/plots/fig_cov_corr.png" alt="Correlation matrices: mock scatter, GAMA jackknife and the mean mock jackknife (0.02 &lt; z &lt; 0.4)." loading="lazy"></a>
+<figcaption>Correlation matrices: mock scatter, GAMA jackknife and the mean mock jackknife (0.02 &lt; z &lt; 0.4). <a href="wpjk/plots/fig_cov_corr.png">(full size)</a></figcaption></figure>
 <h2 id="rerun">10. Re-running</h2>
 <pre><code># on pawna; one catalogue (about 17 s for wp, 2.5 min for wpjk with 16 threads)
 PY=/user/shadab/nessie_prod/env/bin/python
@@ -407,6 +471,20 @@ fixed z), but groups and galaxies at 0.02 &lt; z &lt; 0.05 are dropped. In GAMA 
 g = np.load(f"{W}/wp_z05/gama_Tr3.npz")
 dv = g["wp_all"] - c["mean_all"]
 print(chi2(dv, c["cov_all"], int(c["n_phases"]), 30))</code></pre>
+<h3>Recommended covariance (0.05 &lt; z &lt; 0.4)</h3>
+<figure><a href="abacus_all/plots/fig_cov_all_sigma_z05.png"><img src="abacus_all/plots/fig_cov_all_sigma_z05.png" alt="Error on w<sub>p</sub> relative to all 1298 phases at 0.05 &lt; z &lt; 0.4. Subsets of 50–300 phases converge, the 10 × 5 copies now agree, and the GAMA jackknife (black) is still too small." loading="lazy"></a>
+<figcaption>Error on w<sub>p</sub> relative to all 1298 phases at 0.05 &lt; z &lt; 0.4. Subsets of 50–300 phases converge, the 10 × 5 copies now agree, and the GAMA jackknife (black) is still too small. <a href="abacus_all/plots/fig_cov_all_sigma_z05.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_corr_z05.png"><img src="abacus_all/plots/fig_cov_all_corr_z05.png" alt="Correlation of w<sub>p</sub> across each parent sample and its three tertiles (120 × 120), 0.05 &lt; z &lt; 0.4." loading="lazy"></a>
+<figcaption>Correlation of w<sub>p</sub> across each parent sample and its three tertiles (120 × 120), 0.05 &lt; z &lt; 0.4. <a href="abacus_all/plots/fig_cov_all_corr_z05.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_chi2_z05.png"><img src="abacus_all/plots/fig_cov_all_chi2_z05.png" alt="χ² of each phase against the mean of the others, and GAMA (red), 0.05 &lt; z &lt; 0.4." loading="lazy"></a>
+<figcaption>χ² of each phase against the mean of the others, and GAMA (red), 0.05 &lt; z &lt; 0.4. <a href="abacus_all/plots/fig_cov_all_chi2_z05.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_rich_z05.png"><img src="abacus_all/plots/fig_cov_all_rich_z05.png" alt="With z &gt; 0.05 the amplitude no longer follows the richest low-z cluster, and leaving such phases out barely changes σ." loading="lazy"></a>
+<figcaption>With z &gt; 0.05 the amplitude no longer follows the richest low-z cluster, and leaving such phases out barely changes σ. <a href="abacus_all/plots/fig_cov_all_rich_z05.png">(full size)</a></figcaption></figure>
+<h3>GAMA against the mocks (0.05 &lt; z &lt; 0.4)</h3>
+<figure><a href="wp_z05/plots/fig_wp.png"><img src="wp_z05/plots/fig_wp.png" alt="GAMA (black) against the three mock families (bands: 16–84% of the copies), 0.05 &lt; z &lt; 0.4, with tertile/parent ratios." loading="lazy"></a>
+<figcaption>GAMA (black) against the three mock families (bands: 16–84% of the copies), 0.05 &lt; z &lt; 0.4, with tertile/parent ratios. <a href="wp_z05/plots/fig_wp.png">(full size)</a></figcaption></figure>
+<figure><a href="wpjk_z05/plots/fig_cov_sigma.png"><img src="wpjk_z05/plots/fig_cov_sigma.png" alt="Jackknife error over mock-to-mock scatter per family, 0.05 &lt; z &lt; 0.4." loading="lazy"></a>
+<figcaption>Jackknife error over mock-to-mock scatter per family, 0.05 &lt; z &lt; 0.4. <a href="wpjk_z05/plots/fig_cov_sigma.png">(full size)</a></figcaption></figure>
 <p>What changes compared with z<sub>min</sub> = 0.02:</p>
 <ul>
   <li><b>Errors.</b> For <code>all</code> groups at 0.1–1 Mpc/h the error halves (from 20% to 10%) and the
@@ -433,6 +511,96 @@ print(chi2(dv, c["cov_all"], int(c["n_phases"]), 30))</code></pre>
 bash $R/run_wp_zmin.sh /user/shadab/gama_groups /user/shadab/nessie_prod/env 0.05 _z05 4
 # it ends with plot_wp.py, compare_cov.py and cov_abacus_all.py WORK OUT _z05</code></pre>
 <p>Write-up: <code>docs/progress/progress_notes.pdf</code>, section "w<sub>p</sub> with z<sub>min</sub> = 0.05".</p>
+
+<h2 id="compare">12. Group catalogue: GAMA against the mocks and G3C</h2>
+<p>This comparison came before the w<sub>p</sub> measurements. It uses the same 114 catalogues: GAMA
+grouped with the two mass models, and the 110 GAMA-footprint copies at r &lt; 19.8. It was made by
+<code>validation/gama/compare_gama.py WORK GAMA_DIR</code>, and the bands are the 16–84% range over
+the copies. The write-up is in the progress notes, section "GAMA DR4: groups in the data and in
+GAMA-like mocks".</p>
+<table>
+  <tr><th>File</th><th>Contents</th></tr>
+  <tr><td><a href="compare/summary.json"><code>compare/summary.json</code></a></td><td>per catalogue (GAMA with each model; each mock family as median and 16–84%):
+      numbers of galaxies, groups with N ≥ 2 and N ≥ 5 and selected groups, and the fraction of galaxies in groups at z &lt; 0.2</td></tr>
+  <tr><td><a href="compare/gama_Tr3_vs_g3c.csv"><code>compare/gama_Tr3_vs_g3c.csv</code></a>, <a href="compare/gama_Tab3000_vs_g3c.csv"><code>compare/gama_Tab3000_vs_g3c.csv</code></a></td><td>one row per G3C group (N ≥ 2, z &lt; 0.4) with its best Nessie match:
+      <code>GroupID</code>, <code>n_g3</code>, <code>MassA</code>, <code>Zfof</code> (G3C);
+      <code>group_id</code>, <code>n_mem</code>, <code>z</code>, <code>logM_ml</code>, <code>selected</code> (Nessie);
+      <code>nshared</code> members in common, the shared fractions <code>f_g3</code> and <code>f_nes</code>, and
+      <code>bij</code>, true when each holds more than half of the other's members</td></tr>
+</table>
+<ul>
+  <li><b>GAMA is more grouped than both mock families.</b> It has 19.0 k groups with N ≥ 2, against 12.1 k
+      (Sahyadri) and 13.7 k (AbacusSummit), and 43% of galaxies in groups at z &lt; 0.2, against 27% and
+      36%. The excess is in groups of 2–10 members; above N ≈ 20 GAMA agrees with the mocks.</li>
+  <li>At fixed richness GAMA groups have lower σ<sub>v</sub>, r<sub>50</sub>, luminosity and mass. At
+      fixed ML mass, all these properties and the environment agree. So low-mass halos in GAMA
+      hold more galaxies, and the satellite fraction of the mocks is too low.</li>
+  <li><b>Nessie against G3C</b> (same galaxies): G3C is more inclusive, with 24 962 groups of N ≥ 2
+      against 19 034. 90% of the galaxy pairs Nessie groups together are also together in G3C.
+      86–88% of Nessie groups have a bijective G3C match. For matches with N ≥ 5,
+      log M<sub>ML</sub> − log M<sub>A</sub> has a median of −0.12 dex and a scatter of 0.42 dex.</li>
+</ul>
+<figure><a href="compare/fig_gama_counts.png"><img src="compare/fig_gama_counts.png" alt="GAMA (black; filled: model T_r3, open: T_ab3000) and the GAMA-like mocks. Top: galaxies, groups with N ≥ 5 and selected groups per deg² and Δz = 0.02. Bottom: fraction of galaxies in groups with N ≥ 2 and N ≥ 5, and the luminosity function at 0.02 &lt; z &lt; 0.1." loading="lazy"></a>
+<figcaption>GAMA (black; filled: model T_r3, open: T_ab3000) and the GAMA-like mocks. Top: galaxies, groups with N ≥ 5 and selected groups per deg² and Δz = 0.02. Bottom: fraction of galaxies in groups with N ≥ 2 and N ≥ 5, and the luminosity function at 0.02 &lt; z &lt; 0.1. <a href="compare/fig_gama_counts.png">(full size)</a></figcaption></figure>
+<figure><a href="compare/fig_gama_multiplicity.png"><img src="compare/fig_gama_multiplicity.png" alt="Group multiplicity function (top) and ML mass function of selected groups (bottom) in four redshift bins." loading="lazy"></a>
+<figcaption>Group multiplicity function (top) and ML mass function of selected groups (bottom) in four redshift bins. <a href="compare/fig_gama_multiplicity.png">(full size)</a></figcaption></figure>
+<figure><a href="compare/fig_gama_scaling.png"><img src="compare/fig_gama_scaling.png" alt="Group properties at z &lt; 0.2: medians of σ<sub>v</sub>, r<sub>50</sub>, L<sub>tot</sub> and ML mass against richness (top), and of σ<sub>v</sub>, r<sub>50</sub>, L<sub>tot</sub> and environment against ML mass for selected groups (bottom)." loading="lazy"></a>
+<figcaption>Group properties at z &lt; 0.2: medians of σ<sub>v</sub>, r<sub>50</sub>, L<sub>tot</sub> and ML mass against richness (top), and of σ<sub>v</sub>, r<sub>50</sub>, L<sub>tot</sub> and environment against ML mass for selected groups (bottom). <a href="compare/fig_gama_scaling.png">(full size)</a></figcaption></figure>
+
+<h2 id="figs">13. All figures</h2>
+<p>Click a figure for the full-size image. Figures not shown above are folded; open a list to see them.</p>
+<details open><summary>0.05 &lt; z &lt; 0.4 (recommended): 10 figures</summary>
+<figure><a href="wp_z05/plots/fig_wp.png"><img src="wp_z05/plots/fig_wp.png" alt="w<sub>p</sub>: GAMA against the mock families, with tertile ratios" loading="lazy"></a>
+<figcaption>w<sub>p</sub>: GAMA against the mock families, with tertile ratios <a href="wp_z05/plots/fig_wp.png">(full size)</a></figcaption></figure>
+<figure><a href="wp_z05/plots/fig_wp_tertiles.png"><img src="wp_z05/plots/fig_wp_tertiles.png" alt="w<sub>p</sub> of the three overdensity tertiles" loading="lazy"></a>
+<figcaption>w<sub>p</sub> of the three overdensity tertiles <a href="wp_z05/plots/fig_wp_tertiles.png">(full size)</a></figcaption></figure>
+<figure><a href="wp_z05/plots/fig_delta.png"><img src="wp_z05/plots/fig_delta.png" alt="Distribution of the 5 Mpc/h overdensity in redshift bins, GAMA against mocks" loading="lazy"></a>
+<figcaption>Distribution of the 5 Mpc/h overdensity in redshift bins, GAMA against mocks <a href="wp_z05/plots/fig_delta.png">(full size)</a></figcaption></figure>
+<figure><a href="wp_z05/plots/fig_redshift.png"><img src="wp_z05/plots/fig_redshift.png" alt="Redshift distributions of galaxies and groups" loading="lazy"></a>
+<figcaption>Redshift distributions of galaxies and groups <a href="wp_z05/plots/fig_redshift.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_sigma_z05.png"><img src="abacus_all/plots/fig_cov_all_sigma_z05.png" alt="Errors from 1298 phases against other estimates" loading="lazy"></a>
+<figcaption>Errors from 1298 phases against other estimates <a href="abacus_all/plots/fig_cov_all_sigma_z05.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_corr_z05.png"><img src="abacus_all/plots/fig_cov_all_corr_z05.png" alt="Joint correlation matrix, parent + tertiles" loading="lazy"></a>
+<figcaption>Joint correlation matrix, parent + tertiles <a href="abacus_all/plots/fig_cov_all_corr_z05.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_chi2_z05.png"><img src="abacus_all/plots/fig_cov_all_chi2_z05.png" alt="χ² calibration and GAMA" loading="lazy"></a>
+<figcaption>χ² calibration and GAMA <a href="abacus_all/plots/fig_cov_all_chi2_z05.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_rich_z05.png"><img src="abacus_all/plots/fig_cov_all_rich_z05.png" alt="Rich low-z cluster test" loading="lazy"></a>
+<figcaption>Rich low-z cluster test <a href="abacus_all/plots/fig_cov_all_rich_z05.png">(full size)</a></figcaption></figure>
+<figure><a href="wpjk_z05/plots/fig_cov_sigma.png"><img src="wpjk_z05/plots/fig_cov_sigma.png" alt="Jackknife against mock scatter" loading="lazy"></a>
+<figcaption>Jackknife against mock scatter <a href="wpjk_z05/plots/fig_cov_sigma.png">(full size)</a></figcaption></figure>
+<figure><a href="wpjk_z05/plots/fig_cov_corr.png"><img src="wpjk_z05/plots/fig_cov_corr.png" alt="Jackknife and mock correlation matrices" loading="lazy"></a>
+<figcaption>Jackknife and mock correlation matrices <a href="wpjk_z05/plots/fig_cov_corr.png">(full size)</a></figcaption></figure>
+</details>
+<details><summary>0.02 &lt; z &lt; 0.4: 10 figures</summary>
+<figure><a href="wp/plots/fig_wp.png"><img src="wp/plots/fig_wp.png" alt="w<sub>p</sub>: GAMA against the mock families" loading="lazy"></a>
+<figcaption>w<sub>p</sub>: GAMA against the mock families <a href="wp/plots/fig_wp.png">(full size)</a></figcaption></figure>
+<figure><a href="wp/plots/fig_wp_tertiles.png"><img src="wp/plots/fig_wp_tertiles.png" alt="w<sub>p</sub> of the three overdensity tertiles" loading="lazy"></a>
+<figcaption>w<sub>p</sub> of the three overdensity tertiles <a href="wp/plots/fig_wp_tertiles.png">(full size)</a></figcaption></figure>
+<figure><a href="wp/plots/fig_delta.png"><img src="wp/plots/fig_delta.png" alt="Overdensity distributions" loading="lazy"></a>
+<figcaption>Overdensity distributions <a href="wp/plots/fig_delta.png">(full size)</a></figcaption></figure>
+<figure><a href="wp/plots/fig_redshift.png"><img src="wp/plots/fig_redshift.png" alt="Redshift distributions" loading="lazy"></a>
+<figcaption>Redshift distributions <a href="wp/plots/fig_redshift.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_sigma.png"><img src="abacus_all/plots/fig_cov_all_sigma.png" alt="Errors from 1298 phases against other estimates" loading="lazy"></a>
+<figcaption>Errors from 1298 phases against other estimates <a href="abacus_all/plots/fig_cov_all_sigma.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_corr.png"><img src="abacus_all/plots/fig_cov_all_corr.png" alt="Joint correlation matrix" loading="lazy"></a>
+<figcaption>Joint correlation matrix <a href="abacus_all/plots/fig_cov_all_corr.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_chi2.png"><img src="abacus_all/plots/fig_cov_all_chi2.png" alt="χ² calibration and GAMA" loading="lazy"></a>
+<figcaption>χ² calibration and GAMA <a href="abacus_all/plots/fig_cov_all_chi2.png">(full size)</a></figcaption></figure>
+<figure><a href="abacus_all/plots/fig_cov_all_rich.png"><img src="abacus_all/plots/fig_cov_all_rich.png" alt="Rich low-z cluster test" loading="lazy"></a>
+<figcaption>Rich low-z cluster test <a href="abacus_all/plots/fig_cov_all_rich.png">(full size)</a></figcaption></figure>
+<figure><a href="wpjk/plots/fig_cov_sigma.png"><img src="wpjk/plots/fig_cov_sigma.png" alt="Jackknife against mock scatter" loading="lazy"></a>
+<figcaption>Jackknife against mock scatter <a href="wpjk/plots/fig_cov_sigma.png">(full size)</a></figcaption></figure>
+<figure><a href="wpjk/plots/fig_cov_corr.png"><img src="wpjk/plots/fig_cov_corr.png" alt="Jackknife and mock correlation matrices" loading="lazy"></a>
+<figcaption>Jackknife and mock correlation matrices <a href="wpjk/plots/fig_cov_corr.png">(full size)</a></figcaption></figure>
+</details>
+<details><summary>Group catalogue comparison: 3 figures</summary>
+<figure><a href="compare/fig_gama_counts.png"><img src="compare/fig_gama_counts.png" alt="Galaxy and group counts, grouped fractions, luminosity function" loading="lazy"></a>
+<figcaption>Galaxy and group counts, grouped fractions, luminosity function <a href="compare/fig_gama_counts.png">(full size)</a></figcaption></figure>
+<figure><a href="compare/fig_gama_multiplicity.png"><img src="compare/fig_gama_multiplicity.png" alt="Multiplicity and mass functions by redshift" loading="lazy"></a>
+<figcaption>Multiplicity and mass functions by redshift <a href="compare/fig_gama_multiplicity.png">(full size)</a></figcaption></figure>
+<figure><a href="compare/fig_gama_scaling.png"><img src="compare/fig_gama_scaling.png" alt="Group scaling relations" loading="lazy"></a>
+<figcaption>Group scaling relations <a href="compare/fig_gama_scaling.png">(full size)</a></figcaption></figure>
+</details>
 
 </body>
 </html>
