@@ -39,7 +39,12 @@ Data: pawna, <code>/user/shadab/gama_groups/</code>.</p>
 <div class="note"><p><b>New:</b> every measurement also exists with groups and galaxies at
 0.05 &lt; z &lt; 0.4 (directories with suffix <code>_z05</code>). This removes a heavy tail in the mock
 covariance caused by rare rich clusters at z &lt; 0.05, and is the recommended version; see
-<a href="#z05">§11</a>. Everything else in this guide applies unchanged with <code>wp</code> →
+<a href="#z05">§11</a>.</p>
+<p><b>Recommended covariance:</b> <code>abacus_all/plots/cov_abacus_all_z05.npz</code>. It is built from
+all 1298 AbacusSummit phases at 0.05 &lt; z &lt; 0.4; use it with the measurements in
+<code>wp_z05/</code>. In the same folder, <code>cov_abacus_all.npz</code> (no suffix) is the
+0.02 &lt; z &lt; 0.4 version. It goes only with <code>wp/</code> and carries the heavy rich-cluster tail.</p>
+<p>Everything else in this guide applies unchanged with <code>wp</code> →
 <code>wp_z05</code>, <code>wpjk</code> → <code>wpjk_z05</code> and <code>abacus_all/wp</code> →
 <code>abacus_all/wp_z05</code>.</p></div>
 
@@ -142,8 +147,11 @@ normalised by the size of each subsample.</p>
   <tr><td><code>wp/plots/</code></td><td><code>fig_wp.png</code>, <code>fig_wp_tertiles.png</code>, <code>fig_delta.png</code>, <code>fig_redshift.png</code>, <code>summary_wp.json</code></td></tr>
   <tr><td><code>wpjk/plots/</code></td><td><code>fig_cov_sigma.png</code>, <code>fig_cov_corr.png</code>, <code>summary_cov.json</code></td></tr>
   <tr><td><code>abacus_all/wp/ab&lt;phase&gt;_g00.npz</code></td><td>one copy of each of the 1298 AbacusSummit phases (§8d)</td></tr>
-  <tr><td><code>abacus_all/plots/</code></td><td><code>cov_abacus_all.npz</code> and the covariance figures (§8d)</td></tr>
-  <tr><td><code>wp_z05/</code>, <code>wpjk_z05/</code>, <code>abacus_all/wp_z05/</code>, <code>abacus_all/plots_z05/</code></td><td>the same with z<sub>min</sub> = 0.05 (§11)</td></tr>
+  <tr><td><code>abacus_all/plots/</code></td><td><code>cov_abacus_all_z05.npz</code> (<b>recommended</b>, 0.05 &lt; z &lt; 0.4, §11),
+<code>cov_abacus_all.npz</code> (0.02 &lt; z &lt; 0.4, §8d), <code>summary_cov_all{,_z05}.json</code>, and the
+figures for 0.02 &lt; z &lt; 0.4</td></tr>
+  <tr><td><code>wp_z05/</code>, <code>wpjk_z05/</code>, <code>abacus_all/wp_z05/</code>, <code>abacus_all/plots_z05/</code></td><td>the same with z<sub>min</sub> = 0.05 (§11). <code>plots_z05/cov_abacus_all.npz</code> is the
+same file as <code>plots/cov_abacus_all_z05.npz</code>; <code>plots_z05/</code> also has the z<sub>min</sub> = 0.05 figures.</td></tr>
   <tr><td><code>wp/old_rp0.1/</code></td><td>earlier run with r<sub>p</sub> from 0.1 Mpc/h (superseded)</td></tr>
   <tr><td><code>out/gama/</code>, <code>out/mocks/&lt;mock&gt;/</code></td><td>the group and member catalogues that were measured (<code>*_groups.parquet</code>, <code>*_members.parquet</code>)</td></tr>
 </table>
@@ -212,7 +220,9 @@ dex = d["delta_ex_5_all"]                  # one value per group in the 'all' sa
 print("median delta_ex_5:", np.nanmedian(dex))</code></pre>
 
 <h2 id="cov">8. Building covariances</h2>
-<h3>8a. Mock covariance (recommended)</h3>
+<h3>8a. Mock covariance from the 112 GAMA-footprint copies</h3>
+<p>This was the first estimate; the covariance from all AbacusSummit phases (§8d, and §11 for
+z<sub>min</sub> = 0.05) replaces it.</p>
 <p>Group the copies by family and take the scatter about each family's own mean. Pool only
 Sahyadri NFW and AbacusSummit: the particle-satellite copies share halos with the NFW copies and
 would double-count.</p>
@@ -282,13 +292,15 @@ nmock = len(R) - len(pool)                 # independent residuals behind C_mock
 print("mock cov     :", chi2(dv, coarse_cov(C_mock), nmock, 10))
 print("GAMA jackknife:", chi2(dv, coarse_cov(C_jk), 36, 10))</code></pre>
 
-<h3>8d. Covariance from all 1298 AbacusSummit phases (best)</h3>
+<h3>8d. Covariance from all 1298 AbacusSummit phases</h3>
+<p>This subsection uses 0.02 &lt; z &lt; 0.4. For the recommended 0.05 &lt; z &lt; 0.4 version, load
+<code>cov_abacus_all_z05.npz</code> instead, with the measurements in <code>wp_z05/</code> (§11).</p>
 <p><code>abacus_all.sh</code> made one GAMA-footprint copy of every AbacusSummit small-box phase,
 grouped it with the AbacusSummit-trained model and measured <code>wp</code> exactly as above. The
 files are <code>abacus_all/wp/ab&lt;phase&gt;_g00.npz</code>, with the same keys as
 <code>wp/&lt;name&gt;.npz</code>; phases 3000–3012 are links to <code>wp/</code>. The group and member
 catalogues are in <code>abacus_all/out/</code>. <code>cov_abacus_all.py</code> writes
-<code>abacus_all/plots/cov_abacus_all.npz</code>, which holds:</p>
+<code>abacus_all/plots/cov_abacus_all.npz</code> (and <code>cov_abacus_all_z05.npz</code> for z<sub>min</sub> = 0.05), each holding:</p>
 <ul>
   <li><code>mean_&lt;S&gt;</code>, <code>cov_&lt;S&gt;</code>: each of the eight samples, 30 bins;</li>
   <li><code>mean_joint_all</code>, <code>cov_joint_all</code> and the same for <code>sel</code>: the parent
@@ -389,9 +401,9 @@ fixed z), but groups and galaxies at 0.02 &lt; z &lt; 0.05 are dropped. In GAMA 
   <tr><td><code>wp_z05/&lt;name&gt;.npz</code>, <code>wp_z05/plots/</code></td><td>GAMA and the 112 GAMA-footprint copies</td></tr>
   <tr><td><code>wpjk_z05/&lt;name&gt;.npz</code>, <code>wpjk_z05/plots/</code></td><td>their 36-region jackknife</td></tr>
   <tr><td><code>abacus_all/wp_z05/ab&lt;phase&gt;_g00.npz</code></td><td>1298 AbacusSummit phases</td></tr>
-  <tr><td><code>abacus_all/plots_z05/cov_abacus_all.npz</code></td><td>mean and covariance (same keys as §8d)</td></tr>
+  <tr><td><code>abacus_all/plots/cov_abacus_all_z05.npz</code> (<b>use this</b>; also in <code>abacus_all/plots_z05/cov_abacus_all.npz</code>)</td><td>mean and covariance from 1298 phases (same keys as §8d)</td></tr>
 </table>
-<pre><code>c = np.load(f"{W}/abacus_all/plots_z05/cov_abacus_all.npz")
+<pre><code>c = np.load(f"{W}/abacus_all/plots/cov_abacus_all_z05.npz")   # recommended covariance
 g = np.load(f"{W}/wp_z05/gama_Tr3.npz")
 dv = g["wp_all"] - c["mean_all"]
 print(chi2(dv, c["cov_all"], int(c["n_phases"]), 30))</code></pre>

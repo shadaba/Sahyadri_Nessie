@@ -35,4 +35,7 @@ for f in $W/wp$TAG/ab30[01][0-9]_g00.npz; do ln -sf $f $W/abacus_all/wp$TAG/; do
 $PY $R/plot_wp.py $W/wp$TAG $W/wp$TAG/plots $W > $W/wp$TAG/plots.log 2>&1; echo "plot_wp exit $?"
 $PY $R/compare_cov.py $W/wpjk$TAG $W/wpjk$TAG/plots > $W/wpjk$TAG/plots.log 2>&1; echo "compare_cov exit $?"
 $PY $R/cov_abacus_all.py $W $W/abacus_all/plots$TAG $TAG > $W/abacus_all/cov$TAG.log 2>&1; echo "cov_abacus_all exit $?"
+# named copy next to the zmin=0.02 covariance
+cp -p $W/abacus_all/plots$TAG/cov_abacus_all.npz $W/abacus_all/plots/cov_abacus_all$TAG.npz
+cp -p $W/abacus_all/plots$TAG/summary_cov_all.json $W/abacus_all/plots/summary_cov_all$TAG.json
 echo ALLDONE
