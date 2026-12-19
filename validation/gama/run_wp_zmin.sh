@@ -39,4 +39,5 @@ $PY $R/cov_abacus_all.py $W $W/abacus_all/plots$TAG $TAG > $W/abacus_all/cov$TAG
 cp -p $W/abacus_all/plots$TAG/cov_abacus_all.npz $W/abacus_all/plots/cov_abacus_all$TAG.npz
 cp -p $W/abacus_all/plots$TAG/summary_cov_all.json $W/abacus_all/plots/summary_cov_all$TAG.json
 for f in sigma corr chi2 rich; do cp -p $W/abacus_all/plots$TAG/fig_cov_all_$f.png $W/abacus_all/plots/fig_cov_all_${f}$TAG.png; done
+$PY $R/make_cov_files.py $W $TAG; echo "make_cov_files exit $?"
 echo ALLDONE

@@ -49,7 +49,9 @@ with the same folder layout. Every file link on this page is relative to the pag
 0.05 &lt; z &lt; 0.4 (directories with suffix <code>_z05</code>). This removes a heavy tail in the mock
 covariance caused by rare rich clusters at z &lt; 0.05, and is the recommended version; see
 <a href="#z05">§11</a>.</p>
-<p><b>Recommended covariance:</b> <a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>abacus_all/plots/cov_abacus_all_z05.npz</code></a>. It is built from
+<p><b>Recommended covariance:</b> for selected groups and their density tertiles,
+<a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>abacus_all/plots/cov_sel_joint_z05.npz</code></a>; for all samples together, <a href="abacus_all/plots/cov_full_z05.npz"><code>abacus_all/plots/cov_full_z05.npz</code></a>
+(§8e). The per-sample file is <a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>abacus_all/plots/cov_abacus_all_z05.npz</code></a>. It is built from
 all 1298 AbacusSummit phases at 0.05 &lt; z &lt; 0.4; use it with the measurements in
 <code>wp_z05/</code>. In the same folder, <code>cov_abacus_all.npz</code> (no suffix) is the
 0.02 &lt; z &lt; 0.4 version. It goes only with <code>wp/</code> and carries the heavy rich-cluster tail.</p>
@@ -58,15 +60,30 @@ all 1298 AbacusSummit phases at 0.05 &lt; z &lt; 0.4; use it with the measuremen
 <code>abacus_all/wp_z05</code>.</p></div>
 
 <h2 id="download" style="border-top:none;margin-top:1.4rem">Quick downloads</h2>
+<p>All files below are for 0.05 &lt; z &lt; 0.4 (recommended) unless marked. Each w<sub>p</sub> file
+holds all eight samples: <code>all</code> and <code>sel</code> (the selected groups) and the three density tertiles of each.
+The covariance files say which samples they cover.</p>
 <table class="dl">
   <tr><th>File</th><th>What it is</th></tr>
-  <tr><td><a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>abacus_all/plots/cov_abacus_all_z05.npz</code></a></td><td><b>Recommended covariance</b>: mean and covariance from 1298 AbacusSummit phases, 0.05 &lt; z &lt; 0.4 (§11)</td></tr>
-  <tr><td><a href="wp_z05/gama_Tr3.npz"><code>wp_z05/gama_Tr3.npz</code></a>, <a href="wp_z05/gama_Tab3000.npz"><code>wp_z05/gama_Tab3000.npz</code></a></td><td>GAMA w<sub>p</sub>, 0.05 &lt; z &lt; 0.4, with the two mass models</td></tr>
-  <tr><td><a href="wpjk_z05/gama_Tr3.npz"><code>wpjk_z05/gama_Tr3.npz</code></a>, <a href="wpjk_z05/gama_Tab3000.npz"><code>wpjk_z05/gama_Tab3000.npz</code></a></td><td>GAMA jackknife, 0.05 &lt; z &lt; 0.4</td></tr>
-  <tr><td><a href="abacus_all/plots/summary_cov_all_z05.json"><code>abacus_all/plots/summary_cov_all_z05.json</code></a></td><td>errors, jackknife ratios and GAMA χ² / PTE, 0.05 &lt; z &lt; 0.4</td></tr>
-  <tr><td><a href="wp_z05/plots/summary_wp.json"><code>wp_z05/plots/summary_wp.json</code></a></td><td>GAMA/mock ratios and χ² against each mock family, 0.05 &lt; z &lt; 0.4</td></tr>
-  <tr><td><a href="abacus_all/plots/cov_abacus_all.npz"><code>abacus_all/plots/cov_abacus_all.npz</code></a>, <a href="abacus_all/plots/summary_cov_all.json"><code>abacus_all/plots/summary_cov_all.json</code></a></td><td>the same for 0.02 &lt; z &lt; 0.4 (goes with <code>wp/</code>)</td></tr>
-  <tr><td><a href="compare/summary.json"><code>compare/summary.json</code></a>, <a href="compare/gama_Tr3_vs_g3c.csv"><code>compare/gama_Tr3_vs_g3c.csv</code></a></td><td>group-catalogue comparison: GAMA against the mocks, and every G3C group matched to Nessie (§12)</td></tr>
+  <tr><td colspan="2"><b>Selected groups</b> (recommended for science use)</td></tr>
+  <tr><td><a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>abacus_all/plots/cov_sel_joint_z05.npz</code></a></td><td><b>Selected groups and their three density tertiles</b>
+      (<code>sel, sel_t1, sel_t2, sel_t3</code>): mean, covariance with all cross-covariances (120 × 120), and
+      GAMA's data vector in the same order (§8e)</td></tr>
+  <tr><td colspan="2"><b>All samples together</b></td></tr>
+  <tr><td><a href="abacus_all/plots/cov_full_z05.npz"><code>abacus_all/plots/cov_full_z05.npz</code></a></td><td><b>Full covariance</b> of all eight samples
+      (<code>all, all_t1, all_t2, all_t3, sel, sel_t1, sel_t2, sel_t3</code>): 240 × 240, including the
+      all × sel cross-covariance, with GAMA's data vector (§8e)</td></tr>
+  <tr><td><a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>abacus_all/plots/cov_abacus_all_z05.npz</code></a></td><td>per-sample covariances (30 bins each), the two 120-bin parent + tertile blocks,
+      and the <code>_nmax300</code> variants (§8d, §11)</td></tr>
+  <tr><td colspan="2"><b>GAMA measurements and summaries</b></td></tr>
+  <tr><td><a href="wp_z05/gama_Tr3.npz"><code>wp_z05/gama_Tr3.npz</code></a>, <a href="wp_z05/gama_Tab3000.npz"><code>wp_z05/gama_Tab3000.npz</code></a></td><td>GAMA w<sub>p</sub> of all eight samples, with the two mass models
+      (<code>gama_Tr3</code> is the main one); keys in §6</td></tr>
+  <tr><td><a href="wpjk_z05/gama_Tr3.npz"><code>wpjk_z05/gama_Tr3.npz</code></a>, <a href="wpjk_z05/gama_Tab3000.npz"><code>wpjk_z05/gama_Tab3000.npz</code></a></td><td>GAMA jackknife (for checks only; it underestimates the errors, §9)</td></tr>
+  <tr><td><a href="abacus_all/plots/summary_cov_all_z05.json"><code>abacus_all/plots/summary_cov_all_z05.json</code></a>, <a href="wp_z05/plots/summary_wp.json"><code>wp_z05/plots/summary_wp.json</code></a></td><td>errors, jackknife ratios, GAMA χ² and PTE; GAMA/mock ratios per family</td></tr>
+  <tr><td colspan="2"><b>0.02 &lt; z &lt; 0.4</b> (goes with <code>wp/</code>; has the rich-cluster tail)</td></tr>
+  <tr><td><a href="abacus_all/plots/cov_sel_joint.npz"><code>abacus_all/plots/cov_sel_joint.npz</code></a>, <a href="abacus_all/plots/cov_full.npz"><code>abacus_all/plots/cov_full.npz</code></a>, <a href="abacus_all/plots/cov_abacus_all.npz"><code>abacus_all/plots/cov_abacus_all.npz</code></a></td><td>the same three covariance files</td></tr>
+  <tr><td colspan="2"><b>Group catalogue comparison</b></td></tr>
+  <tr><td><a href="compare/summary.json"><code>compare/summary.json</code></a>, <a href="compare/gama_Tr3_vs_g3c.csv"><code>compare/gama_Tr3_vs_g3c.csv</code></a></td><td>GAMA against the mocks, and every G3C group matched to Nessie (§12)</td></tr>
 </table>
 <p>The per-catalogue files are listed in <a href="#files">§5</a>, and the figures are shown in the
 sections they belong to (<a href="#figs">§13</a> lists all of them).</p>
@@ -174,7 +191,10 @@ Folders marked <i>pawna only</i> are not on the web copy.</p>
   <tr><td><code>wp/plots/</code></td><td><a href="wp/plots/fig_wp.png"><code>fig_wp.png</code></a>, <a href="wp/plots/fig_wp_tertiles.png"><code>fig_wp_tertiles.png</code></a>, <a href="wp/plots/fig_delta.png"><code>fig_delta.png</code></a>, <a href="wp/plots/fig_redshift.png"><code>fig_redshift.png</code></a>, <a href="wp/plots/summary_wp.json"><code>summary_wp.json</code></a></td></tr>
   <tr><td><code>wpjk/plots/</code></td><td><a href="wpjk/plots/fig_cov_sigma.png"><code>fig_cov_sigma.png</code></a>, <a href="wpjk/plots/fig_cov_corr.png"><code>fig_cov_corr.png</code></a>, <a href="wpjk/plots/summary_cov.json"><code>summary_cov.json</code></a></td></tr>
   <tr><td><code>abacus_all/wp/ab&lt;phase&gt;_g00.npz</code></td><td>one copy of each of the 1298 AbacusSummit phases (§8d; 416 MB, <i>pawna only</i>)</td></tr>
-  <tr><td><code>abacus_all/plots/</code></td><td><a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>cov_abacus_all_z05.npz</code></a> (<b>recommended</b>, 0.05 &lt; z &lt; 0.4, §11),
+  <tr><td><code>abacus_all/plots/</code></td><td><a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>cov_sel_joint_z05.npz</code></a> (<b>selected groups + tertiles, recommended</b>, §8e),
+<a href="abacus_all/plots/cov_full_z05.npz"><code>cov_full_z05.npz</code></a> (all eight samples, 240 bins, §8e),
+<a href="abacus_all/plots/cov_sel_joint.npz"><code>cov_sel_joint.npz</code></a>, <a href="abacus_all/plots/cov_full.npz"><code>cov_full.npz</code></a> (0.02 &lt; z &lt; 0.4),
+<a href="abacus_all/plots/cov_abacus_all_z05.npz"><code>cov_abacus_all_z05.npz</code></a> (per sample, 0.05 &lt; z &lt; 0.4, §11),
 <a href="abacus_all/plots/cov_abacus_all.npz"><code>cov_abacus_all.npz</code></a> (0.02 &lt; z &lt; 0.4, §8d),
 <a href="abacus_all/plots/summary_cov_all_z05.json"><code>summary_cov_all_z05.json</code></a>, <a href="abacus_all/plots/summary_cov_all.json"><code>summary_cov_all.json</code></a>, and the figures
 <code>fig_cov_all_{sigma,corr,chi2,rich}.png</code> (0.02 &lt; z &lt; 0.4) and <code>fig_cov_all_*_z05.png</code> (0.05 &lt; z &lt; 0.4)</td></tr>
@@ -244,7 +264,8 @@ def fetch(rel):
         urllib.request.urlretrieve(f"{BASE}/{rel}", out)
     return out
 
-fetch("abacus_all/plots/cov_abacus_all_z05.npz")
+for f in ("cov_sel_joint_z05", "cov_full_z05", "cov_abacus_all_z05"):
+    fetch(f"abacus_all/plots/{f}.npz")
 for name in ("gama_Tr3", "gama_Tab3000"):
     fetch(f"wp_z05/{name}.npz"); fetch(f"wpjk_z05/{name}.npz")</code></pre>
 <p>On pawna, set <code>W = "/user/shadab/gama_groups"</code> instead. The examples below use <code>W</code>.</p>
@@ -393,9 +414,46 @@ print("PTE from the mocks:", np.mean(c2 >= chi2(dv, c[f"cov_{S}"], N, 30)))</cod
 <p>Loading 1298 files with <code>np.load</code> in one list comprehension keeps every file open and
 hits the open-file limit. Copy the arrays you need, or use <code>with np.load(f) as z:</code>.</p>
 
+<h3 id="covfiles">8e. Ready-made covariance files (selected groups and full)</h3>
+<p>Two self-contained files from the same 1298 phases, written by <code>make_cov_files.py</code>. Each
+holds the mean, the covariance with every cross-covariance, and GAMA's data vector in the same
+order, so a χ² needs no other file.</p>
+<table>
+  <tr><th>File</th><th>Samples, in order</th><th>Bins</th><th>Hartlap</th><th>GAMA (T_r3): χ², PTE</th></tr>
+  <tr><td><a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>cov_sel_joint_z05.npz</code></a></td><td><code>sel, sel_t1, sel_t2, sel_t3</code></td><td>120</td><td>0.907</td><td>117.5, 0.27</td></tr>
+  <tr><td><a href="abacus_all/plots/cov_full_z05.npz"><code>cov_full_z05.npz</code></a></td><td><code>all, all_t1, all_t2, all_t3, sel, sel_t1, sel_t2, sel_t3</code></td><td>240</td><td>0.814</td><td>289.7, 0.045</td></tr>
+  <tr><td><a href="abacus_all/plots/cov_sel_joint.npz"><code>cov_sel_joint.npz</code></a></td><td>as above, 0.02 &lt; z &lt; 0.4</td><td>120</td><td>0.907</td><td>99.3, 0.48</td></tr>
+  <tr><td><a href="abacus_all/plots/cov_full.npz"><code>cov_full.npz</code></a></td><td>as above, 0.02 &lt; z &lt; 0.4</td><td>240</td><td>0.814</td><td>268.8, 0.082</td></tr>
+</table>
+<p>Keys: <code>samples</code>, <code>rp_edges</code>, <code>rp</code>, <code>mean</code>, <code>cov</code>,
+<code>sigma</code>, <code>corr</code>, <code>hartlap</code>, <code>n_phases</code>, <code>phases</code>,
+<code>gama_Tr3</code>, <code>gama_Tab3000</code>, <code>chi2_gama_T*</code>, <code>pte_gama_T*</code>,
+<code>zmin</code>, <code>zmax</code> and a <code>readme</code> string. Bin <code>i</code> is sample
+<code>samples[i // 30]</code> at <code>rp[i % 30]</code>. PTE is the fraction of phases whose
+leave-one-out χ² is larger.</p>
+<pre><code>c = np.load(f"{W}/abacus_all/plots/cov_sel_joint_z05.npz")
+print(str(c["readme"]))
+samples, rp = list(c["samples"]), c["rp"]
+
+# chi^2 of GAMA (or of any model vector in the same order)
+d = c["gama_Tr3"] - c["mean"]
+print("chi2:", c["hartlap"] * d @ np.linalg.solve(c["cov"], d), "PTE:", float(c["pte_gama_Tr3"]))
+
+# one block, e.g. the covariance of sel_t1 with sel_t3
+i, j = samples.index("sel_t1"), samples.index("sel_t3")
+C13 = c["cov"][30 * i:30 * (i + 1), 30 * j:30 * (j + 1)]
+
+# a sub-vector, e.g. sel at r_p &gt; 0.3 Mpc/h only
+k = np.where(rp &gt; 0.3)[0]                   # bin indices within the sel block (sel is block 0)
+Ck = c["cov"][np.ix_(k, k)]
+hk = (int(c["n_phases"]) - len(k) - 2) / (int(c["n_phases"]) - 1)   # Hartlap for the smaller vector</code></pre>
+<p>For your own measurement, build the vector with <code>np.concatenate([wp[f"wp_{s}"] for s in samples])</code>
+from a file in <code>wp_z05/</code>.</p>
+
 <h2 id="caveats">9. Which covariance to use</h2>
 <div class="note">
-<p><b>Use the mock covariance from all AbacusSummit phases (§8d).</b> For <code>all</code> groups,
+<p><b>Use the mock covariance from all AbacusSummit phases at 0.05 &lt; z &lt; 0.4: for selected groups,
+<code>cov_sel_joint_z05.npz</code> (§8e).</b> For <code>all</code> groups,
 GAMA's jackknife errors are 0.42, 0.22, 0.55 and 0.72 of it at 0.01–0.1, 0.1–1, 1–10 and 10–40 Mpc/h;
 for <code>sel</code> they are 0.73, 0.50, 0.73 and 0.69. The comparison below is within one family
 (copies of the same boxes). Between independent phases the jackknife is about 30% low even at
@@ -467,7 +525,8 @@ fixed z), but groups and galaxies at 0.02 &lt; z &lt; 0.05 are dropped. In GAMA 
   <tr><td><code>abacus_all/wp_z05/ab&lt;phase&gt;_g00.npz</code></td><td>1298 AbacusSummit phases</td></tr>
   <tr><td><code>abacus_all/plots/cov_abacus_all_z05.npz</code> (<b>use this</b>; also in <code>abacus_all/plots_z05/cov_abacus_all.npz</code>)</td><td>mean and covariance from 1298 phases (same keys as §8d)</td></tr>
 </table>
-<pre><code>c = np.load(f"{W}/abacus_all/plots/cov_abacus_all_z05.npz")   # recommended covariance
+<p>For selected groups with their tertiles, or all samples at once, use the files of §8e. Per sample:</p>
+<pre><code>c = np.load(f"{W}/abacus_all/plots/cov_abacus_all_z05.npz")   # per-sample covariances
 g = np.load(f"{W}/wp_z05/gama_Tr3.npz")
 dv = g["wp_all"] - c["mean_all"]
 print(chi2(dv, c["cov_all"], int(c["n_phases"]), 30))</code></pre>
