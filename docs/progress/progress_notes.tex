@@ -1183,6 +1183,117 @@ radial profile of faint groups, or GAMA close-pair or blending systematics (0.1\
   \label{fig:z05chi2}
 \end{figure}
 
+\subsection{Group mass in the environment bins}\label{sec:massenv}
+If $w_p$ (and the splashback feature) differs between the $\delta_{ex,5}$ tertiles, is that
+environment or mass? The tertiles are fixed in redshift only, so they can differ in mass. A
+difference in estimated mass need not equal the difference in true mass either, because the
+estimator's error can depend on environment. \texttt{validation/gama/mass\_env.py} records the
+estimated mass ($\log M_{\rm ml}$) and, on the 110 mock copies with truth, the true mass
+($M_{200b}$ of the halo giving most members). It does this for every catalogue, at
+$0.05<z<0.4$, for three kinds of density bin:
+\begin{itemize}
+  \item \textbf{t}: the $w_p$ tertiles, with $\delta_{ex,5}$ ranked in redshift slices of 0.02;
+  \item \textbf{m}: mass-matched tertiles, ranked in cells of redshift slice $\times$ 0.2\,dex
+        of $\log M_{\rm ml}$;
+  \item \textbf{w}: the $w_p$ tertiles re-weighted in the same cells to the parent's
+        distribution, with weight 0 in cells lacking any tertile.
+\end{itemize}
+Run time is 13\,s for 1400 catalogues on pawna. The figures are made by \texttt{plot\_mass\_env.py}.
+
+\begin{center}
+\begin{tabular}{llcccccc}
+\toprule
+ & & \multicolumn{2}{c}{t: $w_p$ bins} & \multicolumn{2}{c}{m: matched cells} & \multicolumn{2}{c}{w: weights}\\
+sample & family & est & true & est & true & est & true\\
+\midrule
+all & Sahyadri NFW & 0.32 & 0.46 & $-0.01$ & 0.06 & 0.00 & 0.09\\
+    & Sahyadri particle & 0.30 & 0.50 & $-0.01$ & 0.10 & 0.00 & 0.12\\
+    & Abacus ($10\times5$) & 0.28 & 0.43 & $-0.01$ & 0.06 & 0.00 & 0.07\\
+    & Abacus 1288 phases & 0.28 & -- & $-0.01$ & -- & 0.00 & --\\
+    & GAMA T\_r3 / T\_ab3000 & 0.21 / 0.22 & -- & 0.00 / 0.00 & -- & 0.01 / 0.01 & --\\
+sel & Sahyadri NFW & 0.21 & 0.28 & $-0.01$ & 0.06 & 0.01 & 0.07\\
+    & Sahyadri particle & 0.22 & 0.32 & $-0.01$ & 0.08 & 0.00 & 0.11\\
+    & Abacus ($10\times5$) & 0.20 & 0.26 & 0.00 & 0.05 & 0.01 & 0.07\\
+    & Abacus 1288 phases & 0.20 & -- & 0.00 & -- & 0.01 & --\\
+    & GAMA T\_r3 / T\_ab3000 & 0.21 / 0.15 & -- & 0.00 / 0.00 & -- & $-0.02$ / 0.02 & --\\
+\bottomrule
+\end{tabular}
+\end{center}
+The table gives the shift in median $\log M$ between the high- and low-density tertiles (t3 $-$
+t1, in dex), as the median over copies. The scatter over copies is 0.02--0.04\,dex
+(Fig.~\ref{fig:massenvshift}).
+\begin{itemize}
+  \item \textbf{The $w_p$ tertiles are not mass-matched.} High-density groups have a higher
+        estimated mass by 0.2\,dex for selected groups and 0.3\,dex for all groups. GAMA has the
+        same shift for selected groups (0.21 with T\_r3). For all groups GAMA's shift is smaller
+        (0.21 against 0.28--0.32), below the 16th percentile of the mocks.
+  \item \textbf{The true-mass shift is larger than the estimated one:} 0.26--0.32\,dex
+        (selected) and 0.43--0.50\,dex (all). In radius, $R\propto M^{1/3}$ makes this about a
+        25\% difference for selected groups and 40\% for all groups. Differences in splashback
+        radius between the raw tertiles are therefore mostly mass.
+  \item \textbf{At fixed estimated mass, the true mass rises with environment.} The mean of
+        true $-$ estimated is $-0.02$ to $-0.03$ (selected) and $-0.05$ (all) in the low-density
+        tertile, against $+0.04$ to $+0.07$ and $+0.05$ to $+0.12$ in the high-density tertile
+        (Fig.~\ref{fig:massenvbias}, top). At fixed TRUE mass, the estimated mass of selected
+        groups barely depends on environment (Fig.~\ref{fig:massenvbias}, bottom). So for
+        selected groups the estimator itself is close to unbiased with environment. Small
+        all-groups halos ($\log M<12.5$) in dense regions are overestimated by a further
+        0.1--0.2\,dex, likely interlopers. The drift comes from its scatter acting on
+        a mass function that is shifted to higher mass in dense regions (the high tail is
+        richer there), so a group of given estimated mass is more likely to be scattered down
+        from a larger halo. A second contribution is fragments. High-density groups are less
+        often the primary match of their halo (0.86--0.89 against 0.94--0.96). They are more
+        often a piece of a halo at least 0.5\,dex heavier than their estimate: 3--6\% of
+        selected and 11--15\% of all groups, against 0.3--1\% and 2--4\% at low density.
+  \item \textbf{Matching on estimated mass leaves 0.05--0.10\,dex of true mass.} Both the
+        matched cells and the weights remove the estimated-mass shift to within 0.01\,dex. The
+        true-mass shift falls by a factor of 4--7 but remains: 0.05--0.08 (cells) and
+        0.07--0.11 (weights) for selected groups, largest for Sahyadri particle satellites. In
+        radius this is 4--8\%. That is the systematic floor on an environment dependence of the
+        splashback radius measured with this mass estimate. The weights keep every group, so
+        they are the natural choice for $w_p$. The cells drop the sparse high-mass end (10--13\%
+        of selected groups in t3).
+\end{itemize}
+Ways to close the remaining gap, all calibrated on the mocks and checked across families:
+\begin{enumerate}
+  \item Weight in (estimated mass, $\delta$) cells to match the TRUE mass distributions
+        predicted by the mocks, rather than the estimated ones. Calibrate on Sahyadri and test
+        on Abacus.
+  \item Add $\delta_{ex,5}$ (or the parent mass function by environment) as a prior in the mass
+        estimate, which removes the Eddington-type drift by construction.
+  \item Forward model: compare GAMA with the mocks tertile by tertile. This is already done for
+        $w_p$ (\S\ref{sec:wp}). Any residual mass difference is then in both, as long as the
+        mocks reproduce the mass--environment relation. The family spread (0.05--0.10\,dex)
+        measures how far that holds.
+  \item Remove fragments, for example with a stricter \texttt{p\_good} in dense regions: they
+        carry most of the high-density tail.
+\end{enumerate}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_massenv_hist.png}
+  \caption{Estimated (left) and true (middle) mass in the $\delta_{ex,5}$ tertiles of all
+  (top) and selected (bottom) groups, 110 mock copies pooled. Points show GAMA's estimated mass.
+  Right: true mass of the tertiles matched in estimated mass.}
+  \label{fig:massenvhist}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_massenv_bias.png}
+  \caption{Median residual by tertile. Top: true $-$ estimated at fixed estimated mass. Bottom:
+  estimated $-$ true at fixed true mass. Solid lines are all groups, dashed lines selected
+  groups. Bands: 16--84\% for all groups.}
+  \label{fig:massenvbias}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_massenv_shift.png}
+  \caption{High-minus-low-density shift of the median estimated (circles) and true (squares)
+  mass per copy, for the $w_p$ tertiles, matched cells and mass weights. Bars: 16--84\% over
+  copies. Stars and crosses: GAMA.}
+  \label{fig:massenvshift}
+\end{figure}
+
 \section{Code changes}\label{sec:speed}
 The \code{fof} crate (0.1.16, MIT) is vendored in \code{src/rust/vendor/fof}; every change is
 listed in its \code{PATCHES.md}.
@@ -1247,6 +1358,10 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
         removes the rich-cluster tail (\S\ref{sec:wpz05}). Next: the remaining GAMA excess at
         $r_p<0.1$\,Mpc/h around low-density small groups. Test it with $w_p$ in redshift bins, a
         volume-limited tracer and a higher satellite fraction in the HOD.
+  \item Started: mass in the environment bins (\S\ref{sec:massenv}). The $w_p$ tertiles differ
+        by 0.26--0.32\,dex in true mass (selected groups). Matching in estimated mass leaves
+        0.05--0.10\,dex. Next: mass-weighted $w_p$ tertiles, and weights calibrated to true mass
+        on Sahyadri and tested on Abacus.
   \item Extend the ML mass above $\log M\approx14.8$ (larger training area or richness
         extrapolation); train on Sahyadri and Abacus together; parallelise the environment step.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass
