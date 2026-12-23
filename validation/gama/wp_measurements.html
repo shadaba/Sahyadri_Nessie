@@ -96,7 +96,7 @@ The covariance files say which samples they cover.</p>
 <div class="dl-row"><div class="dl-files"><a href="abacus_all/plots/cov_sel_joint_z05.npz"><code>abacus_all/plots/cov_sel_joint_z05.npz</code></a></div><div class="dl-desc"><b>Selected groups and their three density tertiles</b>
       (<code>sel, sel_t1, sel_t2, sel_t3</code>): mean, covariance with all cross-covariances (120 × 120), and
       GAMA's data vector in the same order (§8e)</div></div>
-<div class="dl-head"><b>Selected groups, mass-weighted environment bins</b> (§12)</div>
+<div class="dl-head"><b>Selected groups, mass-weighted environment bins</b> (§12; to download all 112 per-catalogue files at once, see <a href="#massw-dl">the download loop</a>)</div>
 <div class="dl-row"><div class="dl-files"><a href="abacus_all/plots/cov_sel_massw_z05.npz"><code>abacus_all/plots/cov_sel_massw_z05.npz</code></a></div><div class="dl-desc"><b>Selected groups and their three mass-weighted density tertiles</b> (<code>sel</code>, <code>sel_w1</code>, <code>sel_w2</code>, <code>sel_w3</code>; 120 bins, all cross-covariances), with GAMA's data vectors, χ² and PTE</div></div>
 <div class="dl-row"><div class="dl-files"><a href="abacus_all/plots/cov_sel_tw_z05.npz"><code>abacus_all/plots/cov_sel_tw_z05.npz</code></a></div><div class="dl-desc">unweighted and weighted tertiles together (<code>sel</code>, <code>sel_t1..t3</code>, <code>sel_w1..w3</code>; 210 bins), for differences between the two versions</div></div>
 <div class="dl-row"><div class="dl-files"><a href="wp_mw_z05/gama_Tr3.npz"><code>wp_mw_z05/gama_Tr3.npz</code></a><a href="wp_mw_z05/gama_Tab3000.npz"><code>wp_mw_z05/gama_Tab3000.npz</code></a></div><div class="dl-desc">GAMA w<sub>p</sub> of the seven samples, with mass histograms and effective numbers</div></div>
@@ -304,6 +304,7 @@ for f in ("cov_sel_joint_z05", "cov_full_z05", "cov_abacus_all_z05"):
 for name in ("gama_Tr3", "gama_Tab3000"):
     fetch(f"wp_z05/{name}.npz"); fetch(f"wpjk_z05/{name}.npz")</code></pre>
 <p>On pawna, set <code>W = "/user/shadab/gama_groups"</code> instead. The examples below use <code>W</code>.</p>
+<p>To download all 112 files of a folder at once, with a <code>wget</code> or <code>curl</code> loop or in Python, see <a href="#massw-dl">§12, Downloading from the web copy</a>.</p>
 <pre><code>import json
 import numpy as np
 
@@ -719,6 +720,39 @@ print(c["hartlap"] * d @ np.linalg.inv(c["cov"]) @ d, c["chi2_gama_Tr3"], c["pte
 import pandas as pd
 w = pd.read_csv("wp_mw_z05/weights/gama_Tr3_weights.csv")
 hi = w[w.tertile == 3]          # use hi.weight as the per-group weight</code></pre>
+<h3 id="massw-dl">Downloading from the web copy</h3>
+<p>The web server does not list folders, so the commands below build the file names themselves. All
+112 catalogues are GAMA with the two mass models, 10 AbacusSummit phases × 5 copies, and the six Sahyadri
+mocks × 10 copies. The same names are used in <code>wp/</code>, <code>wp_z05/</code>, <code>wpjk/</code>
+and <code>wpjk_z05/</code>, so change <code>D</code> to download those instead. Files that are already
+present are skipped, and the result has the same folder layout as the web copy.</p>
+<pre><code># bash, with wget (on macOS without wget: see the curl line below)
+BASE=https://www.tifr.res.in/~shadab.alam/data_tmp/gama_group
+D=wp_mw_z05
+names="gama_Tr3 gama_Tab3000 $(echo ab{3000,3001,3002,3003,3004,3005,3007,3009,3011,3012}_g0{0..4}) $(echo r{3,4,5}_sat{nfw,particles}_g0{0..9})"
+echo $names | wc -w                      # 112
+mkdir -p $D/weights abacus_all/plots
+for n in $names; do
+  wget -nc -q -P $D $BASE/$D/$n.npz
+  wget -nc -q -P $D/weights $BASE/$D/weights/${n}_weights.csv     # wp_mw_z05 only
+done
+# covariance, summary and figures of the mass-weighted bins
+for f in cov_sel_massw_z05.npz cov_sel_tw_z05.npz summary_massw_z05.json fig_wp_massw_z05.png fig_mass_massw_z05.png; do
+  wget -nc -q -P abacus_all/plots $BASE/abacus_all/plots/$f
+done
+ls $D/*.npz | wc -l                      # 112</code></pre>
+<p>With <code>curl</code> instead of <code>wget</code>, use for example
+<code>[ -s $D/$n.npz ] || curl -fsS -o $D/$n.npz $BASE/$D/$n.npz</code>. The files total 7 MB (npz) and
+4.5 MB (weights). The same in Python, using <code>fetch()</code> from §7:</p>
+<pre><code>names = (["gama_Tr3", "gama_Tab3000"]
+         + [f"ab{p}_g{k:02d}" for p in (3000, 3001, 3002, 3003, 3004, 3005, 3007, 3009, 3011, 3012) for k in range(5)]
+         + [f"r{r}_sat{s}_g{k:02d}" for r in (3, 4, 5) for s in ("nfw", "particles") for k in range(10)])
+for n in names:
+    fetch(f"wp_mw_z05/{n}.npz"); fetch(f"wp_mw_z05/weights/{n}_weights.csv")
+for f in ("cov_sel_massw_z05.npz", "cov_sel_tw_z05.npz", "summary_massw_z05.json"):
+    fetch(f"abacus_all/plots/{f}")</code></pre>
+<p>The 1298 AbacusSummit phase files (<code>abacus_all/wp_mw_z05/</code>) are on pawna only. They are needed only to
+rebuild the covariance, which is already in <code>cov_sel_massw_z05.npz</code>.</p>
 <pre><code># re-run (pawna; skips existing files)
 bash $R/run_wp_massw.sh /user/shadab/gama_groups /user/shadab/nessie_prod/env 0.05 _mw_z05 4
 python $R/mass_weights.py /user/shadab/gama_groups/wp_mw_z05/weights /user/shadab/gama_groups/out/gama/*_groups.parquet /user/shadab/gama_groups/out/mocks/*/*_g??_groups.parquet
