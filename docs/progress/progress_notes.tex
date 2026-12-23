@@ -1294,6 +1294,69 @@ Ways to close the remaining gap, all calibrated on the mocks and checked across 
   \label{fig:massenvshift}
 \end{figure}
 
+\subsection{Mass-weighted environment bins}\label{sec:massw}
+Following \S\ref{sec:massenv}, the selected-group tertiles are weighted to a common
+estimated-mass distribution and $w_p$ is measured again at $0.05<z<0.4$
+(\texttt{validation/gama/wp\_massw.py}, \texttt{run\_wp\_massw.sh}, \texttt{make\_cov\_massw.py}).
+It covers GAMA, the 110 copies and all 1298 AbacusSummit phases, and took 3\,h on pawna.
+\begin{itemize}
+  \item \textbf{Weights.} In each cell of (redshift slice 0.02) $\times$ ($\log M_{\rm ml}$ 0.2\,dex),
+        a group of tertile $k$ gets $w=n_{\rm parent}/(3n_k)$. Cells lacking any tertile get
+        $w=0$: 15\% of groups in GAMA, 16\% in the mocks, mostly at the high-mass end.
+  \item \textbf{Estimator.} Group weights enter the $D_gD_G$ and $R_gD_G$ counts as a pair
+        product, normalised by $\sum w$. Each weighted tertile has its own randoms, with
+        redshifts drawn $\propto w$ from its groups.
+  \item \textbf{Effective numbers.} $(\sum w)^2/\sum w^2$ is 298, 306 and 270 in GAMA, against
+        398, 394 and 391 unweighted.
+  \item \textbf{Per-group files.} Tertile and weight per group are in
+        \texttt{wp\_mw\_z05/weights/} (\texttt{mass\_weights.py}), to bin other measurements
+        the same way.
+  \item \textbf{Mass.} The high$-$low shift in median estimated mass falls from 0.21 to
+        $0.006\pm0.017$\,dex ($-0.02$ in GAMA). The true-mass shift falls from $0.28\pm0.05$ to
+        $0.08\pm0.04$\,dex (Fig.~\ref{fig:masswmass}).
+\end{itemize}
+
+\textbf{Results} (Fig.~\ref{fig:masswwp}). The $\chi^2$ values below are for the difference
+high $-$ low density, with the covariance of one GAMA volume from the 1298 phases.
+\begin{itemize}
+  \item \textbf{$r_p<0.3$\,Mpc/h.} The mock mean against zero falls from 39 to 4.1 on 12 bins;
+        GAMA has 7.9. The one-halo difference between the plain tertiles is therefore a mass
+        effect.
+  \item \textbf{$0.3<r_p<3$\,Mpc/h.} The high-density tertile stays twice the mean: 35 on 9 bins
+        in the mocks (55 unweighted) and 38 in GAMA. The environment signal around the
+        splashback scale ($R_{200b}\approx0.9$\,Mpc/h at the median mass) survives the mass
+        matching. The residual true-mass shift of 0.08\,dex is part of it in the mocks.
+  \item \textbf{GAMA against the mocks, high $-$ low difference.} PTE 0.96, 0.78 and 0.26 at
+        $r_p<0.3$, 0.3--3 and $>3$\,Mpc/h; 0.88 on all 30 bins.
+  \item \textbf{GAMA against the mocks, all samples.}
+        \begin{itemize}
+          \item \texttt{cov\_sel\_massw\_z05.npz} (sel, sel\_w1--w3; 120 bins, Hartlap 0.907):
+                $\chi^2=130.2$, PTE 0.15 (T\_r3); 129.1, PTE 0.17 (T\_ab3000).
+          \item \texttt{cov\_sel\_tw\_z05.npz} (plain and weighted together; 210 bins):
+                199.9, PTE 0.21 (T\_r3); 188.0, PTE 0.29 (T\_ab3000).
+          \item The low-density tertile stays the least well fitted: 47.8 on 30 bins weighted,
+                43.1 unweighted. This is the small-scale excess of \S\ref{sec:wpz05}, and it is
+                not a mass effect.
+        \end{itemize}
+\end{itemize}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gama_mass_massw_z05.png}
+  \caption{Selected groups: estimated and true mass of the plain and mass-weighted tertiles.
+  Lines: 110 mock copies pooled. Points: GAMA.}
+  \label{fig:masswmass}
+\end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gama_wp_massw_z05.png}
+  \caption{$w_p$ of the plain (left) and mass-weighted (right) tertiles of selected groups.
+  Bands: 16--84\% of 1298 AbacusSummit phases. Thin lines: Sahyadri medians. Points: GAMA with
+  the mock $\sigma$. Lower panels: ratio to all selected groups (left) or to the mean of the
+  weighted tertiles (right).}
+  \label{fig:masswwp}
+\end{figure}
+
 \section{Code changes}\label{sec:speed}
 The \code{fof} crate (0.1.16, MIT) is vendored in \code{src/rust/vendor/fof}; every change is
 listed in its \code{PATCHES.md}.
@@ -1360,8 +1423,10 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
         volume-limited tracer and a higher satellite fraction in the HOD.
   \item Started: mass in the environment bins (\S\ref{sec:massenv}). The $w_p$ tertiles differ
         by 0.26--0.32\,dex in true mass (selected groups). Matching in estimated mass leaves
-        0.05--0.10\,dex. Next: mass-weighted $w_p$ tertiles, and weights calibrated to true mass
-        on Sahyadri and tested on Abacus.
+        0.05--0.10\,dex. Done: mass-weighted $w_p$ tertiles (\S\ref{sec:massw}); the one-halo
+        difference disappears and the 0.3--3\,Mpc/h environment signal remains, in GAMA as in
+        the mocks. Next: weights calibrated to true mass on Sahyadri and tested on Abacus, and a
+        splashback fit per weighted tertile.
   \item Extend the ML mass above $\log M\approx14.8$ (larger training area or richness
         extrapolation); train on Sahyadri and Abacus together; parallelise the environment step.
   \item Done: rich-cluster diagnosis (\S\ref{sec:clusters}), refinement step, calibrated mass
