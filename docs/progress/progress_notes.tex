@@ -9,11 +9,12 @@
 \hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
 \newcommand{\Msun}{h^{-1}\mathrm{M}_\odot}
 \newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\kms}{\mathrm{km\,s^{-1}}}
 
 \title{Validating the Nessie group finder on Sahyadri cut-sky mocks\\[2pt]
 \large Progress notes}
 \author{Sahyadri\_Nessie fork}
-\date{Last updated: 9 December 2026}
+\date{Last updated: 24 December 2026}
 
 \begin{document}
 \maketitle
@@ -1356,6 +1357,26 @@ high $-$ low density, with the covariance of one GAMA volume from the 1298 phase
   weighted tertiles (right).}
   \label{fig:masswwp}
 \end{figure}
+
+\subsection{Gravitational redshift: signed-$\mu$ multipoles and the dipole}\label{sec:gravz}
+Full write-up with every step, measurement and error: \code{docs/progress/gravz\_notes.pdf}. Summary:
+\begin{itemize}
+\item The Sahyadri cut-sky potentials (pkdgrav3, \code{PHI\_NEAREST} etc.) are attached to the 60
+GAMA-footprint copies through \code{SOURCE\_ROW} (all rows check), and the mock redshifts are shifted
+by $-\Phi/c^2$ and, separately, by an approximate transverse-Doppler term.
+\item Group--galaxy $\xi_\ell(s)$, $\ell=0$--4 with signed $\mu$ (Davis--Peebles), and the BCG-centred
+$\langle\Delta v\rangle(R)$ (ratio estimator; the plain background-subtracted mean is biased by tens of
+$\kms$ by the flux-limited $n(z)$), measured on GAMA, the 60 Sahyadri copies (paired variants), 50
+small-Abacus copies and 1288 Abacus phases (covariance).
+\item Predicted signal: members sit $-0.5$ ($\log M$ 12--13) to $-9\,\kms$ ($\ge14$) from the BCG; TD
+cancels about a quarter. At the GAMA area S/N $=0.1$--0.5 (dipole) and 0.04--0.2 ($\langle\Delta v\rangle$).
+\item GAMA: no gravitational dipole. Projected on the template, the $n\ge5$ groups show a positive
+(opposite-sign) dipole, $A=-6.6\pm2.0$ (empirical null PTE 0.002). For all groups the positive dipole
+comes from BCGs with SDSS redshifts (SDSS--AAOmega zero-point, order $+20\,\kms$); for $n\ge5$ it does not.
+\item A $3\sigma$ (5$\sigma$) dipole detection at GAMA depth needs $\approx6000$ ($16\,000$)\,deg$^2$ with the
+selected or $n\ge5$ groups, provided the no-relativity selection baseline ($-5$ to $-25\,\kms$ in the
+mocks, 10--20\,$\kms$ model dependence) is modelled.
+\end{itemize}
 
 \section{Code changes}\label{sec:speed}
 The \code{fof} crate (0.1.16, MIT) is vendored in \code{src/rust/vendor/fof}; every change is

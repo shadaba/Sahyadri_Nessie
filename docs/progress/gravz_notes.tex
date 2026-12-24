@@ -1,0 +1,399 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{xurl}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{placeins}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\newcommand{\Msun}{h^{-1}\mathrm{M}_\odot}
+\newcommand{\Mpch}{h^{-1}\mathrm{Mpc}}
+\newcommand{\kms}{\mathrm{km\,s^{-1}}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{Gravitational redshift in group--galaxy cross-correlations:\\
+small-scale multipoles with a dipole, GAMA and the Sahyadri mocks\\[2pt]
+\large Working notes}
+\author{Sahyadri\_Nessie fork}
+\date{24 December 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+%======================================================================
+\section{Question}
+The Sahyadri cut-sky mocks carry the pkdgrav3 gravitational potential of every galaxy. We ask:
+\begin{enumerate}
+\item Can we measure the small-scale multipoles of the group--galaxy cross-correlation, the
+      dipole included, with the gravitational-redshift terms put into the mock redshifts?
+\item Is a non-zero dipole detected around the GAMA groups?
+\item If not: averaging over mocks, how large a survey (at GAMA depth) would detect it?
+\end{enumerate}
+Short answers (details in \S\ref{sec:results}): yes; no (GAMA is consistent with zero and with the
+mock prediction); a $3\sigma$ detection with the selected groups needs
+$\approx6000$\,deg$^2$ at GAMA depth using the dipole $\xi_1(s)$ ($\approx16\,000$\,deg$^2$ for
+$5\sigma$), and $\approx47\,000$\,deg$^2$, more than the sky, using the mean velocity offset around the
+BCG. GAMA shows no gravitational dipole; its $n\ge5$ groups show a positive dipole (opposite sign)
+at $\approx3\sigma$ that the mocks do not explain (\S\ref{sec:gama}).
+
+%======================================================================
+\section{Physics and conventions}\label{sec:physics}
+A photon emitted at potential $\Phi_e$ and received at $\Phi_o$ is redshifted by
+$\delta z_\mathrm{gr}=(\Phi_o-\Phi_e)/c^2$; with $\Phi<0$ in a halo, light from the bottom of the well
+is redshifted. Observed redshift, to the order kept here,
+\begin{equation}
+1+z_\mathrm{obs}=(1+z_\mathrm{cos})\,(1+v_\parallel/c)\,(1-\Phi/c^2)\,(1+v^2/2c^2),
+\end{equation}
+the last factor being the transverse Doppler (TD) shift. Relative to a group centre at the bottom of
+the potential a member galaxy shows the line-of-sight velocity offset
+\begin{equation}
+\Delta v = c\,\frac{z_g-z_c}{1+z_c}=\underbrace{(v_{\parallel,g}-v_{\parallel,c})}_{\text{dynamics, mean 0}}
+\;+\;\underbrace{\frac{\Phi_c-\Phi_g}{c}}_{<0}\;+\;\underbrace{\frac{v_g^2-v_c^2}{2c}}_{>0},
+\end{equation}
+so galaxies appear on average \emph{in front of} the centre. Conventions follow \code{\textasciitilde/gravz}:
+separation $\mathbf d=\mathbf x_g-\mathbf x_c$ (galaxy minus centre), $\mu=\mathbf d\cdot\hat{\mathbf l}/|\mathbf d|\in[-1,1]$
+with $\hat{\mathbf l}$ the pair mid-point line of sight; $\mu>0$ means the galaxy is behind the centre.
+The signal is $\langle\Delta v\rangle<0$ and $\xi_1<0$.
+
+\paragraph{Effects not in the mocks.} The mocks are built from one snapshot replicated around the
+observer, so the light-cone effect, the luminosity-distance and surface-brightness (``beaming'')
+modulation of the flux limit and the Doppler term of the selection
+(Kaiser 2013; Zhao et al.\ 2013; Cai et al.\ 2017) are \emph{not} included. In those papers these
+terms are of the same order as TD (a few $\kms$ in clusters) and can take either sign, so the mock
+template is the gravitational (+TD) part only. The GAMA data contain all of them.
+
+%======================================================================
+\section{Data}\label{sec:data}
+\paragraph{Potentials.} Full-sky Sahyadri cut-skies on leap
+(\path{/user1/shadab/sahyadri_mocks/outputs/cutsky/}\\
+\path{BGS_cutsky_Sahyadri_L200N2048_r{3,4,5}_snap82_fitv01spec_sat{nfw,particles}_z0.6_r20.2_seed1.parquet},
+README \path{README_fitv01spec.md} there). Potentials are the pkdgrav3 peculiar potential POT in
+$(\kms)^2$, self term removed, on a 1\% particle subsample. Columns used:
+\begin{itemize}
+\item \code{PHI\_NEAREST} (fiducial): POT of the nearest particle; for centrals the potential at the halo
+      centre; for \code{satparticles} it is the potential of the particle the satellite sits on.
+\item \code{HALO\_PHI\_LOCAL}: the host's spherical shell profile (5 radii) interpolated to the galaxy
+      radius; smooth, host only, no substructure or neighbours.
+\item \code{PHI\_PART}: mean POT of the particles within 0.05\,$\Mpch$ (or the 10 nearest).
+\end{itemize}
+\paragraph{Mocks.} The 60 GAMA-footprint copies (r3, r4, r5 $\times$ \code{satnfw}, \code{satparticles}
+$\times$ 10 rotations, 179.9\,deg$^2$, $r<19.8$) and their Nessie group catalogues used in the $w_p$
+work. Each copy row keeps \code{SOURCE\_ROW}, its row in the full cut-sky, through which the potentials
+are attached. For the covariance: the 1288 full-AbacusSummit phases (copy g00 of each) and the 50
+small-Abacus copies, which have no potentials (they give the noise and the no-relativity baseline).
+\paragraph{GAMA.} GAMA DR4 equatorial fields, Nessie groups with the two mass models (Tr3, Tab3000);
+tracers are all $r<19.8$ galaxies of the members file.
+
+%======================================================================
+\section{Steps}\label{sec:steps}
+\subsection{Step 1: attach potentials and TD to the mock copies (leap)}
+\code{validation/gama/gravz/gravz\_phi.py}, run by \code{run\_phi.sh} (three cut-skies at a time,
+$\approx$5\,GB each, 15--18\,s per copy after a 1-min read). For each copy row: \code{phi\_nearest},
+\code{phi\_part}, \code{phi\_local}, \code{phi\_particle}, LOS velocity
+$v_\parallel=c(Z-Z_\mathrm{cos})/(1+Z_\mathrm{cos})$, the LOS velocity of the central of the same
+(\code{HALO\_ID}, \code{REPLICA}), and the TD term of satellites relative to their host centre,
+$\mathrm{td}=3(v_\parallel-v_{\parallel,\mathrm{cen}})^2/2c$ (isotropic estimate of $|\mathbf v_\mathrm{rel}|^2$:
+the cut-sky stores no transverse velocity and the $M_r<-15$ box it was cut from is not on disk; the
+halo bulk-motion term is common to the centre and its satellites).
+\textbf{Checks}, all 60 copies: \code{HALO\_ID} matches the cut-sky row 100\%, $\max|\Delta z_\mathrm{cos}|=0$,
+99.9\% of satellites have their central in the cut-sky (TD set to 0 for the rest), median TD of
+satellites 0.27--0.36\,$\kms$. Output 227\,MB, copied to pawna \code{gravz/phi/}.
+
+\subsection{Step 2: redshift variants}
+For each mock galaxy, from the redshift the group finder used ($z$ with RSD):
+\begin{center}\begin{tabular}{ll}\toprule
+\code{rsd} & $z$ (cosmological + peculiar velocity) \\
+\code{gr} & $z+(1+z)(-\Phi_\mathrm{nearest}/c^2)$ \\
+\code{grtd} & \code{gr} $+\,(1+z)\,\mathrm{td}/c$ \\
+\code{grloc} & $z+(1+z)(-\Phi_\mathrm{local}/c^2)$ \\
+\code{grpart} & $z+(1+z)(-\Phi_\mathrm{part}/c^2)$ \\ \bottomrule
+\end{tabular}\end{center}
+The groups are \emph{not} re-found with the shifted redshifts (shifts are $\lesssim30\,\kms$, far below
+the linking lengths); the centre galaxy carries its own shift.
+
+\subsection{Step 3: estimators}
+\code{validation/gama/gravz/gravz\_xi.py}. Centres: the BCG (\code{row\_bcg}) and, as a check, the
+iterative centre (\code{row\_cen}); centres at $0.02<z<0.4$; tracers: every galaxy, centre excluded.
+Samples: all ($n\ge2$), $n\ge5$, \code{selected}, and $\log M_\mathrm{ml}$ bins [12,13), [13,13.5),
+[13.5,14), $\ge14$.
+\begin{itemize}
+\item \textbf{Multipoles with signed $\mu$}. $\xi(s,\mu)$ in 15 log bins of $s$ (0.1--20\,$\Mpch$) and
+40 bins of $\mu\in[-1,1]$, Davis--Peebles cross estimator
+$\xi=[DD/N_cN_g]/[DR/N_cN_r]-1$ with galaxy randoms (4 per galaxy, uniform on the footprint, $z$ drawn
+from the galaxies). In each $(s,\mu)$ cell the random pairs sample the same $n(\chi)$ as the data pairs,
+so the radial-selection gradient across a pair cancels. Multipoles
+$\xi_\ell=\frac{2\ell+1}{2}\sum_\mu\xi(s,\mu)\bar P_\ell\,\Delta\mu$, $\ell=0..4$, with bin-averaged Legendre
+polynomials. Corrfunc's $s$--$\mu$ counters fold $\mu$ to $|\mu|$, so the pairs are found with
+\code{scipy} k-d trees.
+\item \textbf{Velocity offset} $\langle\Delta v\rangle(R)$, 9 bins of projected $R$ from 0 to 3\,$\Mpch$,
+$|\Delta v|<3000\,\kms$, from $\xi(R,\Delta v)=DD/DR-1$ in 100\,$\kms$ bins:
+$\langle\Delta v\rangle=\sum\xi\,\Delta v/\sum\xi$.
+\item \textbf{Paired variants.} The pair list is built once with the \code{rsd} positions (with a
+1\,$\Mpch$ margin) and every variant recomputes $s,\mu,\Delta v$ on the same pairs with the same randoms:
+\code{gr}$-$\code{rsd} is then nearly free of cosmic variance and shot noise.
+\end{itemize}
+\paragraph{Error found and fixed.} The first version took the plain mean of $\Delta v$ over
+background-subtracted pairs, $[S_{DD}-fS_{DR}]/[N_{DD}-fN_{DR}]$. In GAMA it gave $-40$ to $-100\,\kms$
+for the selected groups. The cause is the flux limit: the excess pairs $\propto\xi\,n(\chi)$ follow the
+falling $n(z)$, so more of them lie in front of the centre, giving
+$\langle\Delta v\rangle\sim\sigma_v^2\,d\ln n/d\chi/aH$, tens of $\kms$. Subtracting the randoms removes the
+mean of the background, not this product term. Dividing by $DR$ bin by bin (the estimator above) removes it.
+
+\subsection{Step 4: runs (pawna)}
+\code{run\_gravz.sh} plus a second worker taking the Abacus phases in reverse order, 22 jobs at once:
+GAMA (2), Sahyadri (60, five variants), small Abacus (50), full Abacus (1288). 45--75\,s and 5.6\,GB per
+catalogue; 26--146\,s per catalogue (median 45\,s), about 75\,min wall for all 1400; 378\,MB on pawna in \code{gama\_groups/gravz/}. Output 0.1--0.3\,MB per catalogue in \code{gravz/xi/} and \code{gravz/xi\_abacus/}.
+
+\subsection{Step 5: direct expectation}
+\code{gravz\_direct.py}: without pair counts, the mean over group members (BCG excluded) of
+$(\Phi_\mathrm{BCG}-\Phi_g)/c$ and of the TD difference, the fraction of members in the BCG's own
+halo and the fraction of BCGs that are true centrals. This is what $\langle\Delta v\rangle$ would be with
+no interlopers and no RSD noise.
+
+\subsection{Step 6: errors, template, tests}
+\code{gravz\_summary.py}. Data vectors: $\langle\Delta v\rangle$ (9 bins) and $\xi_1$ in the 10 bins with
+$s>0.5\,\Mpch$ (below that a few pairs dominate).
+\begin{itemize}
+\item \textbf{Template} $t$: mean over the 60 Sahyadri copies of the paired difference
+\code{gr}$-$\code{rsd} (and \code{grtd}$-$\code{rsd}). Its own noise: the scatter of the six family means
+(r3--r5 $\times$ satellite model; the 10 copies of one box share structure) $\to C_t$.
+\item \textbf{Covariance} $C$: scatter of the \code{rsd} vectors over the 1288 Abacus phases at the GAMA
+area; Hartlap factor $(n-p-2)/(n-1)$.
+\item \textbf{Baseline} $b$: the mean \code{rsd} vector of the Abacus phases (and of the Sahyadri
+copies): the dipole made by geometry, selection and the group finder with no relativistic term.
+\item \textbf{GAMA}: $\chi^2$ of $d-b$ (and of $d$) against zero; amplitude
+$A=t^\mathsf T C^{-1}(d-b)/t^\mathsf T C^{-1}t$, $\sigma_A=(t^\mathsf T C^{-1}t)^{-1/2}$.
+\item \textbf{Forecast}: $S/N=(t^\mathsf T C^{-1}t-\mathrm{tr}\,C^{-1}C_t)^{1/2}$ at the GAMA area;
+$C\propto1/\text{area}$, so the area for $n\sigma$ is $179.9\,(n/(S/N))^2$\,deg$^2$ at GAMA depth.
+\item \textbf{Recovery}: the template from the \code{satnfw} copies fitted to the paired differences of
+the \code{satparticles} copies, and the other way round.
+\end{itemize}
+
+%======================================================================
+\section{Results}\label{sec:results}
+\subsection{Direct expectation}\label{sec:direct}
+Table~\ref{tab:direct}: mean over group members (BCG excluded) of the gravitational and TD offsets,
+60 Sahyadri copies; $\pm$ is the copy-to-copy scatter. The offset grows steeply with mass, from
+$-0.5\,\kms$ at $\log M_\mathrm{ml}=12$--13 to $-9\,\kms$ at $\ge14$. TD cancels about a quarter of it. The
+smooth host-only profile (\code{phi\_local}) gives 55--65\% of the nearest-particle value: substructure
+and neighbours deepen the BCG's potential relative to its satellites. The BCG is the true central in
+90--97\% of groups; 51\% (low mass) to 88\% (high mass) of members share the BCG's halo, so interlopers
+dilute the signal most in the small groups.
+\begin{table}[h]\centering\small
+\caption{Direct expectation in the Sahyadri groups (BCG centre, $0.02<z<0.4$). $N$, $z$, $\log M$:
+GAMA Tr3 sample sizes and medians. Velocities in $\kms$.}\label{tab:direct}
+\begin{tabular}{lrcccccccc}\toprule
+sample & $N_\mathrm{GAMA}$ & $z_\mathrm{med}$ & $\log M_\mathrm{med}$ & $(\Phi_B-\Phi_g)/c$ & local & TD & $f_\mathrm{same}$ & $f_\mathrm{BCG=cen}$ \\\midrule
+all $n\ge2$ & 18969 & 0.196 & 12.52 & $-3.20\pm0.75$ & $-1.80$ & $+0.75$ & 0.67 & 0.915\\
+$n\ge5$ & 1804 & 0.172 & 13.49 & $-6.19\pm1.46$ & $-3.44$ & $+1.48$ & 0.83 & 0.955\\
+selected & 1207 & 0.200 & 13.68 & $-6.43\pm1.50$ & $-3.57$ & $+1.55$ & 0.85 & 0.969\\
+$\log M$ 12--13 & 10948 & 0.202 & 12.48 & $-0.46\pm0.02$ & $-0.30$ & $+0.06$ & 0.51 & 0.898\\
+13--13.5 & 3057 & 0.275 & 13.21 & $-1.38\pm0.05$ & $-0.82$ & $+0.28$ & 0.73 & 0.949\\
+13.5--14 & 1122 & 0.277 & 13.69 & $-2.83\pm0.09$ & $-1.60$ & $+0.62$ & 0.81 & 0.972\\
+$\ge14$ & 316 & 0.289 & 14.19 & $-9.03\pm2.29$ & $-4.98$ & $+2.25$ & 0.88 & 0.972\\\bottomrule
+\end{tabular}\end{table}
+
+\subsection{Mock signal (templates)}
+Figures~\ref{fig:vmean} and \ref{fig:dipole}, lower rows. The paired template of $\langle\Delta v\rangle(R)$ is
+measured to $\pm0.2$--$0.8\,\kms$ per bin (scatter of the six families):
+\begin{itemize}
+\item selected: $-1.9$ at $R=0.05$, $-6.3$ to $-6.4$ at $R=0.4$--0.9, $-4.5\,\kms$ at 2.5\,$\Mpch$, matching the
+direct $-6.4\,\kms$;
+\item $\log M\ge14$: $-0.6$ in the centre bin, then $-7$ to $-10\,\kms$ out to 2.5\,$\Mpch$;
+\item all $n\ge2$: $-0.9$ to $-1.9\,\kms$ inside 0.5\,$\Mpch$ and $\approx0$ beyond 1\,$\Mpch$, where
+interlopers and other halos dominate;
+\item adding TD reduces $|\langle\Delta v\rangle|$ by 10--30\%; \code{grloc} gives 55--65\%.
+\end{itemize}
+The dipole template is negative at every $s$ from 0.7 to 17\,$\Mpch$ ($s\Delta\xi_1\approx-0.02$ for all
+groups, $-0.2$ selected, $-0.4$ at $\log M\ge14$). It stays non-zero well outside the halo because the
+potential difference keeps growing out to the large-scale potential. TD changes the dipole by
+$<10\%$; the isotropic TD estimate couples to $v_\parallel^2$, so its effect on the shape is approximate.
+
+\subsection{Error budget and tests}
+\begin{itemize}
+\item \textbf{Noise at the GAMA area} (1288 Abacus phases): $\langle\Delta v\rangle$ 17--42\,$\kms$ per bin for all
+groups, 33--74 selected, 64--197 for $\log M\ge14$. The signal is 1--10\% of the per-bin noise.
+\item \textbf{Template noise} (noise bias $\mathrm{tr}\,C^{-1}C_t$): $\le0.006$ against
+$t^\mathsf TC^{-1}t=0.005$--0.29; negligible.
+\item \textbf{Error calibration}: fitting the template to each Abacus phase (minus the mean) gives
+$A/\sigma_A$ with unit scatter (1.00) for every sample and statistic, so $\sigma_A$ is right.
+\item \textbf{Cross-family recovery}: the \code{satnfw} template fitted to the \code{satparticles} copies and
+vice versa gives, for $\xi_1$, $A=0.83$--1.05 ($\pm0.02$--0.05; 0.86--0.95 for $\log M$ 12--13), and for
+$\langle\Delta v\rangle$, $A=0.63$--1.21 ($\pm0.03$--0.07). The satellite model is a 10--20\% (dipole) and
+20--40\% (velocity) systematic on the template.
+\item \textbf{Baseline}: with no relativistic term the mock mean is \emph{not} zero. The mean of the 1288
+Abacus \code{rsd} vectors differs from zero at $\chi^2=52$--500 (9 bins) for $\langle\Delta v\rangle$ and 25--349
+(10 bins) for $\xi_1$. $\langle\Delta v\rangle$ baseline: $-5$ to $-25\,\kms$ for the selected and
+$\log M\ge14$ groups, 2--3 times the gravitational signal. Sahyadri and Abacus baselines differ by up
+to 10--20\,$\kms$ (different HOD, satellite profiles and mass definitions). The baseline comes from
+geometry, the flux limit and the group finder (the BCG is the brightest galaxy, so its selection
+correlates with its environment and redshift). Any detection has to model it to better than the
+signal; it is the systematic floor, not the noise.
+\end{itemize}
+
+\subsection{GAMA}\label{sec:gama}
+Figures~\ref{fig:vmean} and \ref{fig:dipole}, upper rows, and Table~\ref{tab:gama}.
+\begin{itemize}
+\item $\langle\Delta v\rangle(R)$: consistent with the mock baseline for every sample and both mass models
+($\chi^2$ PTE 0.14--0.95, except Tab3000 $\log M\ge14$: 0.02). Fitted amplitudes are $|A|\lesssim1.3\sigma_A$
+with $\sigma_A=5$--21, i.e.\ the data cannot see an effect of $A=1$.
+\item $\xi_1(s)$: $\chi^2$ against the baseline is acceptable (PTE 0.09--0.89, again except Tab3000
+$\log M\ge14$: 0.01, from one bin at $s=2\,\Mpch$). Projected on the template shape, however, the dipole
+of the all-group and $n\ge5$ samples is \emph{positive} (galaxies behind the BCG):
+$A=-7.9\pm3.4$ (all) and $-6.6\pm2.0$ ($n\ge5$); empirical PTE among the 1288 null phases 0.02 and
+0.001--0.002. This is opposite in sign to the gravitational redshift and 7--8 times its predicted size.
+About 28 statistic--sample--model combinations were tested and they are correlated, so the $n\ge5$
+case is roughly a $2.5$--$3\sigma$ feature after trials.
+\end{itemize}
+\begin{table}[h]\centering\small
+\caption{GAMA against the mocks (BCG centres; baseline = Abacus mean; covariance from 1288 phases,
+Hartlap 0.99). $A$: amplitude of the gravitational template ($A=1$ is the Sahyadri prediction).}
+\label{tab:gama}
+\begin{tabular}{l cc cc}\toprule
+& \multicolumn{2}{c}{$\langle\Delta v\rangle(R)$, 9 bins} & \multicolumn{2}{c}{$\xi_1(s)$, 10 bins}\\
+sample & $\chi^2$ (PTE) Tr3 / Tab3000 & $A\pm\sigma_A$ (Tr3) & $\chi^2$ (PTE) Tr3 / Tab3000 & $A\pm\sigma_A$ (Tr3)\\\midrule
+all $n\ge2$ & 5.8 (0.76) / 5.7 (0.77) & $-8.0\pm13.3$ & 13.0 (0.23) / 13.4 (0.20) & $-7.9\pm3.4$\\
+$n\ge5$ & 3.9 (0.92) / 4.1 (0.90) & $6.4\pm7.7$ & 13.3 (0.21) / 11.9 (0.29) & $-6.6\pm2.0$\\
+selected & 6.5 (0.69) / 13.6 (0.14) & $7.0\pm5.3$ & 8.6 (0.57) / 16.5 (0.09) & $-2.4\pm1.9$\\
+$\log M$ 12--13 & 5.9 (0.75) / 4.4 (0.89) & $9.8\pm21.0$ & 8.1 (0.62) / 8.2 (0.61) & $3.3\pm9.8$\\
+13--13.5 & 3.4 (0.95) / 7.6 (0.58) & $20.3\pm18.3$ & 6.5 (0.77) / 9.3 (0.51) & $-5.4\pm4.1$\\
+13.5--14 & 9.9 (0.36) / 11.9 (0.22) & $6.0\pm10.6$ & 7.0 (0.73) / 11.1 (0.35) & $-4.3\pm3.1$\\
+$\ge14$ & 6.5 (0.69) / 19.4 (0.02) & $-2.9\pm4.9$ & 5.0 (0.89) / 23.8 (0.01) & $-1.9\pm2.7$\\\bottomrule
+\end{tabular}\end{table}
+
+\paragraph{Redshift sources in GAMA.} \code{TilingCatv46} \code{SURVEY\_CODE}: 88\% of the tracers have
+AAOmega (GAMA) redshifts (code 5, median error 30\,$\kms$), 10\% SDSS (code 1, 12\,$\kms$). But 72\% of
+the BCGs of $n\ge5$ groups have SDSS redshifts (bright galaxies were in SDSS), so a zero-point offset
+between the two surveys becomes a BCG--member velocity offset, i.e.\ a dipole. Test: AAOmega-only
+tracers, centres split by the BCG's source (errors from the full-sample covariance, scaled by
+$\sqrt{N_\mathrm{full}/N_\mathrm{sub}}$):
+\begin{center}\small\begin{tabular}{lcc}\toprule
+$\xi_1$ amplitude $A$ & SDSS BCG & AAOmega BCG\\\midrule
+all $n\ge2$ (6177 / 12336 centres) & $-23\pm6$ & $+3\pm4$\\
+$n\ge5$ (1291 / 469) & $-6.1\pm2.4$ & $-5.8\pm4.0$\\
+selected (913 / 274) & $-1.1\pm2.2$ & $-6.2\pm4.0$\\\bottomrule
+\end{tabular}\end{center}
+For the all-group sample the positive dipole comes entirely from SDSS BCGs, whose
+$\langle\Delta v\rangle$ is $+10$ to $+40\,\kms$ at $R<1\,\Mpch$: consistent with a zero-point offset of
+order $+20\,\kms$ between SDSS and AAOmega redshifts (members appear behind SDSS-redshift centres). For
+$n\ge5$ the dipole is the same for both BCG sources, so it is \emph{not} the zero-point. It remains
+unexplained; candidates are effects absent from the single-snapshot mocks: luminosity evolution and
+the evolving $n(z)$ (which change the selection baseline), the light-cone and beaming terms, and
+GAMA's redshift-dependent completeness.
+
+\subsection{Area needed for a detection}
+Figure~\ref{fig:area}, Table~\ref{tab:area}. $C\propto1/\text{area}$ at fixed depth ($r<19.8$), group finder and
+selection. The dipole carries 2--5 times the S/N of $\langle\Delta v\rangle$, because it uses every pair out to
+20\,$\Mpch$ where the potential difference persists, and is less affected by the RSD-dominated noise
+inside the groups. The best samples are $n\ge5$ and the selected groups: $3\sigma$ needs
+$\approx6000$\,deg$^2$, $5\sigma$ $\approx16\,000$--19\,000\,deg$^2$. Massive groups alone ($\log M\ge14$)
+need 12\,000\,deg$^2$; $\log M$ 12--13 groups are hopeless. Including TD changes the dipole S/N by
+$<10\%$ but costs the velocity statistic 30--50\% in S/N.
+These areas assume the baseline is known exactly; the baseline uncertainty (10--20\,$\kms$ between
+mock families) is larger than the signal, so in practice a measurement must calibrate the baseline
+on mocks with the right selection, or null it by design (e.g.\ comparing samples with the same
+selection but different masses).
+\begin{table}[h]\centering\small
+\caption{Expected S/N at the GAMA area (179.9\,deg$^2$) and area for $3\sigma$ / $5\sigma$ at GAMA depth,
+gravitational redshift only; last column: $3\sigma$ area with TD.}\label{tab:area}
+\begin{tabular}{l ccc ccc}\toprule
+& \multicolumn{3}{c}{$\langle\Delta v\rangle(R)$} & \multicolumn{3}{c}{$\xi_1(s)$}\\
+sample & S/N & $3\sigma$ / $5\sigma$ [deg$^2$] & $3\sigma$ +TD & S/N & $3\sigma$ / $5\sigma$ [deg$^2$] & $3\sigma$ +TD\\\midrule
+all $n\ge2$ & 0.073 & 305\,000 / 848\,000 & 442\,000 & 0.289 & 19\,400 / 53\,900 & 16\,800\\
+$n\ge5$ & 0.126 & 101\,000 / 282\,000 & 206\,000 & 0.488 & 6\,800 / 18\,900 & 6\,200\\
+selected & 0.186 & 47\,000 / 130\,000 & 87\,000 & 0.524 & 5\,900 / 16\,400 & 5\,400\\
+$\log M$ 12--13 & 0.042 & 902\,000 / --- & 496\,000 & 0.098 & 170\,000 / 471\,000 & 137\,000\\
+13--13.5 & 0.051 & 625\,000 / --- & 792\,000 & 0.240 & 28\,200 / 78\,200 & 26\,500\\
+13.5--14 & 0.090 & 202\,000 / 561\,000 & 440\,000 & 0.320 & 15\,800 / 43\,800 & 14\,600\\
+$\ge14$ & 0.202 & 39\,700 / 110\,000 & 68\,500 & 0.364 & 12\,200 / 33\,900 & 11\,200\\\bottomrule
+\end{tabular}\end{table}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth]{figures/fig_gravz_vmean.png}
+\caption{$\langle\Delta v\rangle(R)$ around the BCG. Top: GAMA (Tr3, filled with Abacus $1\sigma$ errors;
+Tab3000, open squares), the Abacus \code{rsd} mean $\pm1\sigma$ at the GAMA area (grey) and the Sahyadri
+\code{rsd} mean (dashed). Bottom: the mock signal, \code{gr}$-$\code{rsd} and \code{grtd}$-$\code{rsd}, with the
+GAMA-area noise (shaded; it fills the panel).}\label{fig:vmean}
+\end{figure}
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth]{figures/fig_gravz_dipole.png}
+\caption{As Fig.~\ref{fig:vmean} for the dipole, $s\,\xi_1(s)$.}\label{fig:dipole}
+\end{figure}
+\begin{figure}[t]\centering
+\includegraphics[width=\textwidth]{figures/fig_gravz_area.png}
+\caption{Area at GAMA depth for a $3\sigma$ detection of the gravitational(+TD) template.}\label{fig:area}
+\end{figure}
+\FloatBarrier
+
+
+%======================================================================
+\section{Caveats}\label{sec:caveats}
+\begin{itemize}
+\item \textbf{Relativistic terms}: only gravitational redshift and (approximate) TD are in the mocks; the
+light-cone, beaming/luminosity-distance and selection Doppler terms are not (\S\ref{sec:physics}).
+\item \textbf{TD} is estimated as $3(v_\parallel-v_{\parallel,\mathrm{cen}})^2/2c$: the transverse velocities are not
+stored, and the estimate correlates with $v_\parallel$ more strongly than the true $|\mathbf v|^2$ does.
+\item \textbf{Potentials} come from a 1\% particle subsample (aperture 0.05\,$\Mpch$; nearest particle
+typically 0.004--0.005\,$\Mpch$ away for NFW satellites). In the HOD the central sits at the halo
+centre at rest with the halo, so the mocks have no BCG offsets or BCG peculiar velocities.
+\item \textbf{Groups not re-found} with the shifted redshifts; shifts are $\lesssim30\,\kms$.
+\item \textbf{Mock copies}: the 10 rotations of one Sahyadri realisation share structure (the
+200\,$\Mpch$ box is replicated); the template noise uses the six families, not the 60 copies.
+\item \textbf{Covariance} from AbacusSummit (different HOD, Mvir masses, no potentials): its group
+abundance and baseline differ from Sahyadri's and from GAMA's (GAMA has 1.6 times more $n\ge2$ groups than
+the Sahyadri copies). The forecast is for the mock group abundance.
+\item \textbf{Smallest scales}: $s<0.5\,\Mpch$ (dipole) has very few pairs in redshift space; excluded.
+\item \textbf{Estimator}: Davis--Peebles (no centre randoms). It is exact for the radial-selection
+gradient cell by cell but has more large-scale variance than Landy--Szalay; at $s<20\,\Mpch$ this does
+not matter.
+\item \textbf{Look-elsewhere}: 7 samples $\times$ 2 statistics $\times$ 2 mass models, correlated.
+\end{itemize}
+\paragraph{Next steps.} (i) Calibrate the SDSS--AAOmega zero-point, from repeat observations if they are
+available, or by fitting a constant offset to SDSS-BCG groups, and correct it. (ii) Model the selection
+baseline with mocks that include luminosity evolution and a light cone. (iii) Repeat the forecast for
+DESI BGS depth and area (14\,000\,deg$^2$, $r<19.5$): with $\approx6000$\,deg$^2$ needed at GAMA depth,
+a $\gtrsim4\sigma$ dipole detection from BGS groups is plausible if the baseline is controlled.
+(iv) Iterative centre instead of the BCG: identical within 5\% here (\code{cen\_*} keys).
+
+%======================================================================
+\section{Files}\label{sec:files}
+Code: repo \path{validation/gama/gravz/}; copies on pawna \path{/user/shadab/nessie_prod/repo/validation/gama/gravz/}
+and leap \path{/user1/shadab/sahyadri_nessie/gravz/code/}.
+\begin{center}\small\begin{tabular}{ll}\toprule
+\code{gravz\_phi.py}, \code{run\_phi.sh} & step 1 (leap): potentials, TD per mock copy\\
+\code{gravz\_xi.py}, \code{run\_gravz.sh} & steps 2--4 (pawna): multipoles and $\langle\Delta v\rangle$ per catalogue\\
+\code{gravz\_direct.py} & step 5: direct expectation\\
+\code{gravz\_summary.py} & step 6: templates, covariance, GAMA tests, forecast, figures\\\bottomrule
+\end{tabular}\end{center}
+Data (pawna \code{/user/shadab/gama\_groups/gravz/}):
+\begin{center}\small\begin{tabular}{ll}\toprule
+\code{phi/<copy>\_phi.npz} & 60 files, potentials and TD per copy row (227\,MB; also on leap)\\
+\code{xi/<name>.npz} & GAMA (2), Sahyadri (60), small Abacus (50):\\
+& \code{DD\_*}, \code{DR\_*},\\
+& \code{xil\_<cen>\_<sample>\_<var>} [5$\times$15], \code{vmean\_*}, \code{DDv\_*}, \code{DRv\_*}\\
+\code{xi\_abacus/ab*\_g00.npz} & 1288 full-Abacus phases (\code{rsd} only)\\
+\code{plots/summary\_gravz.json} & every number in this note\\
+\code{plots/gravz\_vectors.npz} & baselines, covariances, templates, GAMA vectors per sample\\
+\code{plots/direct\_gravz.json} & Table~\ref{tab:direct}\\
+\code{plots/fig\_gravz\_\{vmean,dipole,area\}.png} & figures\\
+\code{test/} & GAMA split by BCG redshift source (\code{xi\_b\{sdss,gama\}.npz})\\\bottomrule
+\end{tabular}\end{center}
+Reproduce:
+{\small\begin{verbatim}
+# leap
+bash /user1/shadab/sahyadri_nessie/gravz/code/run_phi.sh
+# from pawna:
+rsync -a leap:/user1/shadab/sahyadri_nessie/gravz/phi /user/shadab/gama_groups/gravz/
+# pawna
+R=/user/shadab/nessie_prod/repo/validation/gama/gravz
+E=/user/shadab/nessie_prod/env
+bash $R/run_gravz.sh /user/shadab/gama_groups $E 12
+cd /user/shadab/gama_groups
+$E/bin/python $R/gravz_direct.py . gravz/plots/direct_gravz.json
+$E/bin/python $R/gravz_summary.py .
+\end{verbatim}}
+
+\end{document}
