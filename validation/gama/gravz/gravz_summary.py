@@ -27,6 +27,7 @@ import sys
 import numpy as np
 
 AREA = 179.92
+DESI = {"DR1": 7500.0, "Y5": 14000.0, "ext": 17000.0}     # BGS areas: DR1, full 5-year survey, DESI extension
 SAMPLES = ("all", "n5", "sel", "m12", "m13", "m135", "m14")
 LAB = {"all": "all n>=2", "n5": "n>=5", "sel": "selected", "m12": "logM 12-13", "m13": "logM 13-13.5",
        "m135": "logM 13.5-14", "m14": "logM>=14"}
@@ -63,11 +64,16 @@ def fit(t, d, Ci):
 
 
 def main():
-    W = sys.argv[1]
-    od = sys.argv[2] if len(sys.argv) > 2 else f"{W}/gravz/plots"
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("W"); ap.add_argument("od", nargs="?")
+    ap.add_argument("--nab", type=int, default=0, help="use only the first NAB Abacus phases (0 = all)")
+    a = ap.parse_args()
+    W = a.W
+    od = a.od or f"{W}/gravz/plots"
     os.makedirs(od, exist_ok=True)
     X = f"{W}/gravz/xi"
-    d0 = np.load(glob.glob(f"{X}/gama_Tr3.npz")[0])
+    d0 = np.load(sorted(glob.glob(f"{X}/*.npz"))[0])
     se = d0["s_edges"]; sc = np.sqrt(se[1:] * se[:-1]); sm = sc >= SMIN
     Re = d0["R_edges"]; Rc = 0.5 * (Re[1:] + Re[:-1])
     res = {"s_c": sc[sm].tolist(), "R_c": Rc.tolist(), "area_gama": AREA, "samples": {}}
@@ -77,8 +83,9 @@ def main():
             ks = stat_keys(cen, s, "rsd")
             kg = stat_keys(cen, s, "gr") + stat_keys(cen, s, "grtd") + stat_keys(cen, s, "grloc")
             SA, nsa = load(glob.glob(f"{X}/r?_sat*_g??.npz"), ks + kg)
-            AB, nab = load(glob.glob(f"{W}/gravz/xi_abacus/ab*_g00.npz"), ks)
-            GA = {g: np.load(f"{X}/gama_{g}.npz") for g in ("Tr3", "Tab3000")}
+            fab = sorted(glob.glob(f"{W}/gravz/xi_abacus/ab*_g00.npz"))
+            AB, nab = load(fab[:a.nab] if a.nab else fab, ks)
+            GA = {g: np.load(f"{X}/gama_{g}.npz") for g in ("Tr3", "Tab3000") if os.path.exists(f"{X}/gama_{g}.npz")}
             if len(nsa) < 10 or len(nab) < 50:
                 continue
             r = {"n_sahyadri": len(nsa), "n_abacus": len(nab)}
@@ -125,6 +132,8 @@ def main():
                     q[f"sn_gama_{var}"] = sn
                     q[f"area_3sig_{var}"] = float(AREA * (3 / sn) ** 2)
                     q[f"area_5sig_{var}"] = float(AREA * (5 / sn) ** 2)
+                    for kd, ad in DESI.items():
+                        q[f"sn_{kd}_{var}"] = float(sn * np.sqrt(ad / AREA))
                     q[f"template_err_{var}"] = np.sqrt(np.diag(Ct)).tolist()
                     # cross-family recovery: template from one satellite model, fitted on the other's copies
                     rec = {}
@@ -152,15 +161,21 @@ def main():
                 cache[(cen, s, stat)] = dict(b=b, sig=sig, T=T, Sa=Sa, Ab=Ab,
                                              G={g: (GA[g][f"vmean_{cen}_{s}_rsd"] if stat == "v" else
                                                     GA[g][f"xil_{cen}_{s}_rsd"][1][sm]) for g in GA})
-            r["n_centres_gama_Tr3"] = int(GA["Tr3"][f"nc_{cen}_{s}"])
-            r["zmed_gama_Tr3"] = float(GA["Tr3"][f"zmed_{cen}_{s}"])
-            r["lmmed_gama_Tr3"] = float(GA["Tr3"][f"lmmed_{cen}_{s}"])
+            if "Tr3" in GA:
+                r["n_centres_gama_Tr3"] = int(GA["Tr3"][f"nc_{cen}_{s}"])
+                r["zmed_gama_Tr3"] = float(GA["Tr3"][f"zmed_{cen}_{s}"])
+                r["lmmed_gama_Tr3"] = float(GA["Tr3"][f"lmmed_{cen}_{s}"])
+            r0 = np.load(f"{X}/{nsa[0]}.npz")
+            r["zmed_sahyadri"] = float(np.median([np.load(f"{X}/{n}.npz")[f"zmed_{cen}_{s}"] for n in nsa[:10]]))
+            r["lmmed_sahyadri"] = float(np.median([np.load(f"{X}/{n}.npz")[f"lmmed_{cen}_{s}"] for n in nsa[:10]]))
+            r["n_centres_abacus_med"] = float(np.median([np.load(f)[f"nc_{cen}_{s}"] for f in fab[:20]]))
             r["n_centres_sahyadri_med"] = float(np.median([np.load(f"{X}/{n}.npz")[f"nc_{cen}_{s}"] for n in nsa[:10]]))
             res["samples"][f"{cen}_{s}"] = r
-            print(f"{cen}_{s}: SN(v, gr) {r['v']['sn_gama_gr']:.2f}  SN(x1, gr) {r['x1']['sn_gama_gr']:.2f}  "
+            g = (f"GAMA Tr3 x1 A={r['x1']['gama_Tr3_abacus']['A_gr']:.1f}+-{r['x1']['gama_Tr3_abacus']['sigA']:.1f}"
+                 if "gama_Tr3_abacus" in r["x1"] else "")
+            print(f"{cen}_{s}: n_ab {len(nab)} SN(v, gr) {r['v']['sn_gama_gr']:.2f}  SN(x1, gr) {r['x1']['sn_gama_gr']:.2f}  "
                   f"area3sig v {r['v']['area_3sig_gr']:.0f}  x1 {r['x1']['area_3sig_gr']:.0f} deg2  "
-                  f"GAMA Tr3 v A={r['v']['gama_Tr3_abacus']['A_gr']:.1f}+-{r['v']['gama_Tr3_abacus']['sigA']:.1f} "
-                  f"chi2={r['v']['gama_Tr3_abacus']['chi2']:.1f}/{r['v']['gama_Tr3_abacus']['dof']}", flush=True)
+                  f"x1 SN DR1/Y5/ext {r['x1']['sn_DR1_gr']:.1f}/{r['x1']['sn_Y5_gr']:.1f}/{r['x1']['sn_ext_gr']:.1f}  {g}", flush=True)
     with open(f"{od}/summary_gravz.json", "w") as f:
         json.dump(res, f, indent=1)
     vecs = {"R_c": Rc, "s_c": sc[sm]}
@@ -193,10 +208,12 @@ def plots(cache, res, Rc, sc, od):
         a = ax[0, j]
         a.fill_between(Rc, c["b"] - c["sig"], c["b"] + c["sig"], color="#cccccc", lw=0, label="Abacus rsd mean ± 1σ (GAMA area)")
         a.plot(Rc, np.nanmean(c["Sa"], 0), color=mut, lw=1.5, ls="--", label="Sahyadri rsd mean")
-        a.errorbar(Rc, c["G"]["Tr3"], c["sig"], color=cg, marker="o", ms=4, lw=1.2, label="GAMA (Tr3)")
-        a.plot(Rc, c["G"]["Tab3000"], color=cg, marker="s", ms=3, lw=0, mfc="none", label="GAMA (Tab3000)")
+        if "Tr3" in c["G"]:
+            a.errorbar(Rc, c["G"]["Tr3"], c["sig"], color=cg, marker="o", ms=4, lw=1.2, label="GAMA (Tr3)")
+            a.plot(Rc, c["G"]["Tab3000"], color=cg, marker="s", ms=3, lw=0, mfc="none", label="GAMA (Tab3000)")
         a.axhline(0, color=ink, lw=0.6)
-        a.set_title(f"{LAB[s]}: N = {res['samples'][f'bcg_{s}']['n_centres_gama_Tr3']}", fontsize=10)
+        rs = res['samples'][f'bcg_{s}']
+        a.set_title(f"{LAB[s]}: N = {rs.get('n_centres_gama_Tr3', int(rs['n_centres_sahyadri_med']))}", fontsize=10)
         if j == 0:
             a.set_ylabel(r"$\langle\Delta v\rangle$ around BCG [km/s]"); a.legend(fontsize=7, frameon=False)
         a = ax[1, j]
@@ -220,7 +237,8 @@ def plots(cache, res, Rc, sc, od):
         a = ax[0, j]
         a.fill_between(sc, sc * (c["b"] - c["sig"]), sc * (c["b"] + c["sig"]), color="#cccccc", lw=0, label="Abacus rsd ± 1σ")
         a.plot(sc, sc * np.nanmean(c["Sa"], 0), color=mut, ls="--", lw=1.5, label="Sahyadri rsd mean")
-        a.errorbar(sc, sc * c["G"]["Tr3"], sc * c["sig"], color=cg, marker="o", ms=4, lw=1.2, label="GAMA (Tr3)")
+        if "Tr3" in c["G"]:
+            a.errorbar(sc, sc * c["G"]["Tr3"], sc * c["sig"], color=cg, marker="o", ms=4, lw=1.2, label="GAMA (Tr3)")
         a.axhline(0, color=ink, lw=0.6); a.set_xscale("log")
         a.set_title(LAB[s], fontsize=10)
         if j == 0:

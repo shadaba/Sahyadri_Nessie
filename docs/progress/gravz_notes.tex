@@ -328,6 +328,120 @@ GAMA-area noise (shaded; it fills the panel).}\label{fig:vmean}
 \end{figure}
 \FloatBarrier
 
+%======================================================================
+\section{Forecast for DESI BGS depth and area}\label{sec:desi}
+\paragraph{Question.} What dipole S/N do BGS groups give at the DESI DR1, five-year (Y5) and extension
+areas, at BGS depth rather than GAMA depth?
+
+\paragraph{Areas.}
+\begin{itemize}
+\item \textbf{DR1}: 7500\,deg$^2$. One DR1 BGS analysis quotes 7473\,deg$^2$ (arXiv:2510.02144; DR1
+documentation, \url{https://data.desi.lbl.gov/doc/releases/dr1/}).
+\item \textbf{Y5}: 14\,000\,deg$^2$, the full five-year footprint (BGS target selection, arXiv:2208.08512).
+\item \textbf{Extension}: 17\,000\,deg$^2$, the extended bright-time program planned for 2026--2028. This
+is a planning figure from 2024 collaboration talks (ICTP-SAIFR 2024; K.~Dawson, CERN), not a
+published final footprint.
+\end{itemize}
+
+\paragraph{Depths.}
+\begin{itemize}
+\item \textbf{BGS Bright}: $r<19.5$.
+\item \textbf{BGS Bright+Faint}: approximated as $r<20.175$. The real Faint sample (about
+600\,deg$^{-2}$, against about 800\,deg$^{-2}$ for Bright) also has a fibre-magnitude/colour cut and
+lower fibre priority, so this case is an upper bound.
+\item \textbf{GAMA}: $r<19.8$, as in \S\ref{sec:results}, for reference.
+\end{itemize}
+
+\paragraph{Method.} Each depth gets its own groups, models, signal and covariance; nothing is rescaled
+from GAMA depth except the area.
+\begin{enumerate}
+\item \textbf{Sahyadri copies} (leap, \code{bgs\_sahyadri.sh}): for r3--r5 and both satellite models,
+the same 10 rotations as before, cut at the new \code{--rmax}, with the same seeds, then potentials and TD
+(\code{gravz\_phi.py}). HALO\_ID check 1.0 and $\max|\Delta z_\mathrm{cos}|=0$ for all 60 copies at both
+depths.
+\item \textbf{Models retrained at each depth} (pawna, \code{bgs\_configs.py}, \code{bgs\_run.sh}): the mass
+and quality models for Tr3, Tr4 and Tab3000. Each Sahyadri realisation is grouped with a model trained
+on a different realisation (Tr4 for r3; Tr3 for r4 and r5), as at GAMA depth.
+\item \textbf{Signal}: 60 Sahyadri copies per depth, paired \code{rsd}/\code{gr}/\code{grtd} as in Step~2.
+\item \textbf{Covariance}: 300 AbacusSummit phases per depth (phases 3000 and 3001 excluded; they are
+the training phases), each copied, grouped, measured and then deleted. At GAMA depth, 300 phases
+reproduce the 1288-phase S/N to within 6\% for the dipole and 20\% for $\langle\Delta v\rangle$.
+\item \textbf{Scaling}: $\mathrm{S/N}\propto\sqrt{\text{area}}$ from the GAMA footprint (179.9\,deg$^2$),
+which is what the mocks cover.
+\end{enumerate}
+All runs finished: 60 Sahyadri and 300 Abacus catalogues per depth, with no failures.
+
+\paragraph{Results.} Table~\ref{tab:desi}, Fig.~\ref{fig:desi}.
+\begin{itemize}
+\item \textbf{Depth matters more than the extra area.} The selected groups go from S/N 3.0 (DR1, Bright)
+to 4.4 (DR1, Bright+Faint). The step from Y5 to the extension adds only $\sqrt{17/14}=1.10$.
+\item \textbf{Bright only}: the selected groups reach $3\sigma$ at DR1 (3.0) and about $4\sigma$ at Y5.
+$5\sigma$ needs 20\,000\,deg$^2$, more than the extension area.
+\item \textbf{Bright+Faint}: the selected groups give $4.4\sigma$ at DR1, $6.0\sigma$ at Y5 and $6.6\sigma$
+for the extension; the $n\ge5$ groups are about 10\% lower. The $3\sigma$ area is 3500\,deg$^2$ and the
+$5\sigma$ area 9600\,deg$^2$.
+\item \textbf{Bright is slightly worse than GAMA} ($r<19.5$ against 19.8): 26\% fewer selected groups
+per deg$^2$ and about 10\% less S/N.
+\item \textbf{Mass bins}: $\log M\ge14$ alone gives about $3$--$4\sigma$ at Y5 or extension at any depth.
+$\log M$ 12--13 groups stay below $1.5\sigma$ even at the extension area.
+\item \textbf{TD} raises the dipole S/N by a few per cent.
+\item \textbf{$\langle\Delta v\rangle$} stays below $2.5\sigma$ for every sample at Y5; the dipole is the
+statistic to use.
+\end{itemize}
+
+\begin{table}[h]\centering\small
+\caption{Forecast dipole ($\xi_1$) S/N for the gravitational-redshift template at the DESI DR1
+(7500\,deg$^2$), Y5 (14\,000) and extension (17\,000) areas, and areas for $3\sigma$/$5\sigma$, by
+depth. $n$ is the number of group centres per deg$^2$ in the Sahyadri copies.}\label{tab:desi}
+\begin{tabular}{ll r ccc r r}\toprule
+depth & sample & $n$ [deg$^{-2}$] & DR1 & Y5 & ext & $3\sigma$ [deg$^2$] & $5\sigma$ [deg$^2$]\\\midrule
+GAMA $r<19.8$ & selected & 5.3 & 3.4 & 4.6 & 5.1 & 5\,900 & 16\,400\\
+ & $n\ge5$ & 5.8 & 3.2 & 4.3 & 4.7 & 6\,800 & 18\,900\\
+ & $\log M\ge14$ & 2.0 & 2.4 & 3.2 & 3.5 & 12\,200 & 33\,900\\
+ & 13.5--14 & 6.0 & 2.1 & 2.8 & 3.1 & 15\,800 & 43\,800\\
+ & 13--13.5 & 13.2 & 1.5 & 2.1 & 2.3 & 28\,200 & 78\,200\\
+ & 12--13 & 34.0 & 0.6 & 0.9 & 0.9 & 170\,000 & 471\,000\\
+ & all $n\ge2$ & 67.5 & 1.9 & 2.5 & 2.8 & 19\,400 & 53\,900\\\midrule
+BGS Bright $r<19.5$ & selected & 3.9 & 3.0 & 4.1 & 4.6 & 7\,300 & 20\,400\\
+ & $n\ge5$ & 4.3 & 2.7 & 3.6 & 4.0 & 9\,600 & 26\,700\\
+ & $\log M\ge14$ & 1.8 & 2.2 & 3.0 & 3.3 & 14\,300 & 39\,600\\
+ & 13.5--14 & 4.9 & 1.9 & 2.6 & 2.9 & 18\,400 & 51\,100\\
+ & 13--13.5 & 10.7 & 1.3 & 1.8 & 2.0 & 37\,400 & 104\,000\\
+ & 12--13 & 23.9 & 0.5 & 0.7 & 0.8 & 236\,000 & 657\,000\\
+ & all $n\ge2$ & 49.6 & 1.6 & 2.2 & 2.4 & 26\,300 & 73\,000\\\midrule
+BGS Bright+Faint & selected & 7.4 & 4.4 & 6.0 & 6.6 & 3\,500 & 9\,600\\
+\quad $r<20.175$ & $n\ge5$ & 8.2 & 4.0 & 5.4 & 6.0 & 4\,300 & 11\,900\\
+ & $\log M\ge14$ & 2.2 & 2.6 & 3.6 & 3.9 & 9\,900 & 27\,400\\
+ & 13.5--14 & 7.0 & 2.5 & 3.4 & 3.8 & 10\,600 & 29\,500\\
+ & 13--13.5 & 16.8 & 1.9 & 2.5 & 2.8 & 19\,700 & 54\,700\\
+ & 12--13 & 50.2 & 0.9 & 1.2 & 1.3 & 87\,400 & 243\,000\\
+ & all $n\ge2$ & 96.3 & 2.3 & 3.1 & 3.4 & 13\,100 & 36\,300\\\bottomrule
+\end{tabular}\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\textwidth]{figures/fig_gravz_desi.png}
+\caption{Dipole S/N against area for three depths (solid: gravitational redshift; dashed: with TD).
+Vertical lines: GAMA, DESI DR1, Y5 and extension areas; horizontal lines: $3\sigma$ and
+$5\sigma$.}\label{fig:desi}
+\end{figure}
+
+\paragraph{Caveats specific to the forecast.}
+\begin{itemize}
+\item \textbf{No fibre-assignment incompleteness.} BGS completeness is high in the full survey but lower
+in DR1, so the DR1 numbers are optimistic. Missing members also lower group richness and move groups
+out of the $n\ge5$ and selected samples.
+\item \textbf{BGS Faint} is approximated by a pure magnitude cut (above).
+\item \textbf{Redshift range} $z<0.4$; the region files stop there. BGS extends a little further, but few
+group centres are there.
+\item \textbf{Redshift errors}: the mocks keep the GAMA-like velocity treatment; DESI's smaller redshift
+errors would help slightly.
+\item \textbf{Area scaling} from a GAMA-sized footprint ignores the larger modes a wide survey samples;
+at $s<20\,\Mpch$ this is small.
+\item \textbf{Selection baseline}: as at GAMA depth, the baseline differs between mock families by more
+than the signal. These S/N values assume it is known.
+\item \textbf{Extension area} is a planning number.
+\end{itemize}
+\FloatBarrier
 
 %======================================================================
 \section{Caveats}\label{sec:caveats}
@@ -353,9 +467,8 @@ not matter.
 \end{itemize}
 \paragraph{Next steps.} (i) Calibrate the SDSS--AAOmega zero-point, from repeat observations if they are
 available, or by fitting a constant offset to SDSS-BCG groups, and correct it. (ii) Model the selection
-baseline with mocks that include luminosity evolution and a light cone. (iii) Repeat the forecast for
-DESI BGS depth and area (14\,000\,deg$^2$, $r<19.5$): with $\approx6000$\,deg$^2$ needed at GAMA depth,
-a $\gtrsim4\sigma$ dipole detection from BGS groups is plausible if the baseline is controlled.
+baseline with mocks that include luminosity evolution and a light cone. (iii) DESI BGS forecast: done in \S\ref{sec:desi}. Next, add fibre-assignment
+incompleteness and the real BGS Faint selection to the mocks.
 (iv) Iterative centre instead of the BCG: identical within 5\% here (\code{cen\_*} keys).
 
 %======================================================================
@@ -366,20 +479,26 @@ and leap \path{/user1/shadab/sahyadri_nessie/gravz/code/}.
 \code{gravz\_phi.py}, \code{run\_phi.sh} & step 1 (leap): potentials, TD per mock copy\\
 \code{gravz\_xi.py}, \code{run\_gravz.sh} & steps 2--4 (pawna): multipoles and $\langle\Delta v\rangle$ per catalogue\\
 \code{gravz\_direct.py} & step 5: direct expectation\\
-\code{gravz\_summary.py} & step 6: templates, covariance, GAMA tests, forecast, figures\\\bottomrule
+\code{gravz\_summary.py} & step 6: templates, covariance, GAMA tests, forecast, figures\\
+\code{bgs\_sahyadri.sh} & \S\ref{sec:desi} (leap): copies and potentials at a new depth\\
+\code{bgs\_configs.py}, \code{bgs\_run.sh} & \S\ref{sec:desi} (pawna): training, grouping, Abacus covariance\\
+\code{gravz\_forecast.py} & \S\ref{sec:desi}: DESI-area table and figure\\\bottomrule
 \end{tabular}\end{center}
 Data (pawna \code{/user/shadab/gama\_groups/gravz/}):
-\begin{center}\small\begin{tabular}{ll}\toprule
-\code{phi/<copy>\_phi.npz} & 60 files, potentials and TD per copy row (227\,MB; also on leap)\\
+\begin{center}\footnotesize\begin{tabular}{ll}\toprule
+\code{phi/<copy>\_phi.npz} & 60 files, potentials and TD per copy row (227\,MB; leap too)\\
 \code{xi/<name>.npz} & GAMA (2), Sahyadri (60), small Abacus (50):\\
 & \code{DD\_*}, \code{DR\_*},\\
-& \code{xil\_<cen>\_<sample>\_<var>} [5$\times$15], \code{vmean\_*}, \code{DDv\_*}, \code{DRv\_*}\\
+& \code{xil\_<cen>\_<sample>\_<var>} [5$\times$15], \code{vmean\_*},\\
+& \code{DDv\_*}, \code{DRv\_*}\\
 \code{xi\_abacus/ab*\_g00.npz} & 1288 full-Abacus phases (\code{rsd} only)\\
 \code{plots/summary\_gravz.json} & every number in this note\\
-\code{plots/gravz\_vectors.npz} & baselines, covariances, templates, GAMA vectors per sample\\
+\code{plots/gravz\_vectors.npz} & baselines, covariances, templates, GAMA vectors\\
 \code{plots/direct\_gravz.json} & Table~\ref{tab:direct}\\
 \code{plots/fig\_gravz\_\{vmean,dipole,area\}.png} & figures\\
-\code{test/} & GAMA split by BCG redshift source (\code{xi\_b\{sdss,gama\}.npz})\\\bottomrule
+\code{test/} & GAMA split by BCG redshift source (\code{xi\_b\{sdss,gama\}.npz})\\
+\code{../bgs/r\{19.5,20.175\}/} & \S\ref{sec:desi}: \code{mocks}, \code{phi}, \code{gravz/\{xi,xi\_abacus,plots\}}\\
+\code{../bgs/forecast\_desi.json} & Table~\ref{tab:desi}\\\bottomrule
 \end{tabular}\end{center}
 Reproduce:
 {\small\begin{verbatim}
@@ -394,6 +513,15 @@ bash $R/run_gravz.sh /user/shadab/gama_groups $E 12
 cd /user/shadab/gama_groups
 $E/bin/python $R/gravz_direct.py . gravz/plots/direct_gravz.json
 $E/bin/python $R/gravz_summary.py .
+# DESI BGS depths (pawna dir /user/shadab/gama_groups/bgs/r<rmax>/)
+# leap: bash bgs_sahyadri.sh OUT 19.5 PYTHON; rsync to pawna
+B=/user/shadab/gama_groups/bgs
+bash $R/bgs_run.sh $B/r19.5 19.5 $E 300
+bash $R/bgs_run.sh $B/r20.175 20.175 $E 300
+$E/bin/python $R/gravz_forecast.py $B \
+  "GAMA r<19.8=/user/shadab/gama_groups/gravz/plots/summary_gravz.json" \
+  "BGS Bright r<19.5=$B/r19.5/gravz/plots/summary_gravz.json" \
+  "BGS Bright+Faint r<20.175=$B/r20.175/gravz/plots/summary_gravz.json"
 \end{verbatim}}
 
 \end{document}
