@@ -783,7 +783,7 @@ test box, correlated, + PIP features & 0.809 / 0.775 & 0.797 / 0.772\\
         0.785 / 0.806 at 0.3, 0.809 / 0.791 at 0.4, 0.832 / 0.768 at 0.5, 0.856 / 0.733 at 0.6).
         0.4 stays.
   \item \textbf{PIP features.} From the 1024 assignment bits (\code{FBA\_W00}--\code{W31} kept in
-        the region), \code{ml\_postprocess.py} adds \code{n\_pip}, the richness implied by the inverse
+        the region), \path{ml_postprocess.py} adds \code{n\_pip}, the richness implied by the inverse
         pair probabilities of the observed member pairs, and \code{pip\_corr}, the mean
         $\log_{10}[1024\,N_{ij}/(N_iN_j)]$ over member pairs (negative for pairs that compete for
         fibres). No gain: 0.809 / 0.775 against 0.807 / 0.775, and neither feature is among the
