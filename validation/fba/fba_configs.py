@@ -22,6 +22,8 @@ Runs, per mock m and realisation K (workdir W/runs/<m>_k<K>_<variant>):
             practically never link, and an unobserved-observed pair links at about half length
   nnzpzhi   nnzpz with llunobs = 1 (unobserved targets link like observed ones)
   nnzpzhipess  nnzpzhi with a pessimistic photo-z (sigma 0.025 (1+z), 5 % outliers)
+  nnzpzls, nnzpzhils  nnzpz / nnzpzhi with the real LS DR9 photo-z errors (empirical residuals)
+  nnzpzhilsn1/n3      nnzpzhils with a 1 / 3 sigma photo-z match window; nnzpzmls: llunobs 0.75
 These use the complete-mock models at r < 19.5 (bgs/r19.5/train/T_*; step 2, no retraining).
   *_rt      the same with mass calibration and ML retrained on a fibre-assigned mock (step 3):
             T_fba_<tr>_<variant> trained on mock tr (realisation K), scored on its held-out partner.
@@ -50,10 +52,20 @@ VARIANTS = {"full": {"sample": "parent"},
             "nnzlo": {"sample": "nnz", "zfill": "Z_NN", "llunobs": 0.05},
             "nnzpzlo": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 0.05},
             "nnzpzhi": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
-            "nnzpzhipess": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0}}
-RETRAIN = ["obs", "nnz", "hybrid", "nnzpz", "obsw", "gaware", "nnzlo", "nnzpzlo", "nnzpzhi", "nnzpzhipess"]
+            "nnzpzhipess": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
+            "nnzpzls": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 0.5},
+            "nnzpzhils": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
+            "nnzpzhilsn1": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
+            "nnzpzhilsn3": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
+            "nnzpzmls": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 0.75}}
+NSIG = {"nnzpzhilsn1": 1.0, "nnzpzhilsn3": 3.0}      # photo-z match window (default 2 sigma_match)
+RETRAIN = ["obs", "nnz", "hybrid", "nnzpz", "obsw", "gaware", "nnzlo", "nnzpzlo", "nnzpzhi", "nnzpzhipess", "nnzpzls", "nnzpzhils", "nnzpzhilsn1", "nnzpzhilsn3", "nnzpzmls"]
 PHOTOZ = {"model": "gaussian", "sigma": 0.013, "f_cat": 0.02, "catmax": 0.5}   # nnzpz* only
 PHOTOZ_PESS = {"model": "gaussian", "sigma": 0.025, "f_cat": 0.05, "catmax": 0.5}   # *pess
+# *ls: real Legacy Surveys DR9 (9.1) photo-z residuals of GAMA galaxies outside the photo-z training set,
+# r_LS < 19.5 (photoz/ls_photoz_calib.py), resampled in 10 z_spec quantile bins; sigma_match = their NMAD
+PHOTOZ_LS = {"model": "empirical", "file": "/user/shadab/photoz/ls91_gama_calib_r195_notrain.parquet",
+             "zspec_col": "Z", "zphot_col": "Z_PHOT", "nbins": 10}
 common = {"cosmology": {"h": 0.6736, "omega_m": 0.3138},
           "incompleteness": {"photoz": {"model": "none"}},
           "environment": {"radii": []}}
@@ -85,6 +97,9 @@ def grouping(variant):
 def incompleteness(variant):
     if variant.endswith("pess"):
         return {"photoz": PHOTOZ_PESS}
+    if "ls" in variant[5:]:
+        b = {"borrowing": {"nsig": NSIG[variant]}} if variant in NSIG else {}
+        return dict({"photoz": PHOTOZ_LS}, **b)
     return {"photoz": PHOTOZ if variant.startswith("nnzpz") else {"model": "none"}}
 
 

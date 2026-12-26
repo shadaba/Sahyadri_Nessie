@@ -44,7 +44,9 @@ d["f_obs"] = d["mock"].map(fobs)
 d.to_csv(f"{W}/summary_k{K}.csv", index=False)
 d["family"] = np.where(d["mock"].str.startswith("ab"), "abacus", "sahyadri")
 order = ["full", "obs", "obs_rt", "obsw", "obsw_rt", "hybrid", "hybrid_rt", "gaware", "gaware_rt",
-         "nnz", "nnz_rt", "nnzlo", "nnzlo_rt", "nnzpz", "nnzpz_rt", "nnzpzlo", "nnzpzlo_rt", "nnzpzhi", "nnzpzhi_rt", "nnzpzhipess", "nnzpzhipess_rt"]
+         "nnz", "nnz_rt", "nnzlo", "nnzlo_rt", "nnzpz", "nnzpz_rt", "nnzpzlo", "nnzpzlo_rt", "nnzpzhi", "nnzpzhi_rt", "nnzpzhipess", "nnzpzhipess_rt", "nnzpzls", "nnzpzls_rt",
+         "nnzpzhils", "nnzpzhils_rt", "nnzpzhilsn1", "nnzpzhilsn1_rt", "nnzpzhilsn3", "nnzpzhilsn3_rt",
+         "nnzpzmls", "nnzpzmls_rt"]
 cols = []
 for s in ["N5_M13", "N5_M13.5", "N3_M13"]:
     cols += [f"mlj_pur_{s}", f"mlj_comp_{s}"]
