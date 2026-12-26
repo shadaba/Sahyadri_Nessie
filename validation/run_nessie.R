@@ -16,7 +16,10 @@
 #          hybrid  FoF runs on the observed galaxies only; afterwards the unobserved targets (with
 #                  Z_NN) are added to the catalogue: they enter the group table (luminosity) and
 #                  the refinement can absorb them; attach=1 also puts every unobserved target into
-#                  the group of its nearest observed neighbour when that one is grouped
+#                  the group of its nearest observed neighbour when that one is grouped; attach=2
+#                  (group-aware) only when the target also lies within attach_r times the
+#                  projected extent of that group (largest member distance from the group's
+#                  centre, at least attach_min comoving Mpc/h): others stay ungrouped
 #   comp   completeness c used in the linking lengths, b -> b c^(-1/3) (Nessie's convention):
 #          psel = the input selection probability P_SEL of each galaxy; ang:R = observed/target
 #          ratio within R comoving Mpc (projected) around each galaxy (Nessie's
@@ -59,6 +62,7 @@ suppressPackageStartupMessages({
 opt <- list(nu = "0", nz = "", zeval = "0.2", tables = "0", llclip = "3", masscoef = "",
             refine = "", refine_minlogm = "13", refine_iter = "1",
             dens = "", eta = "0", sample = "parent", comp = "none", weights = "0", attach = "0", llunobs = "1",
+            attach_r = "1", attach_min = "0.3",
             zfill = "Z_NN", llnomatch = "1", h = "0.6736", om = "0.3138", truth = "auto")
 for (a in commandArgs(trailingOnly = TRUE)) {
   kv <- strsplit(a, "=", fixed = TRUE)[[1]]
@@ -285,6 +289,34 @@ attach_to_nn <- function(ids) {   # NN_IDX: 0-based row of the nearest observed 
   ids
 }
 
+# hybrid, attach=2: as attach_to_nn, but only within the projected extent of the group
+attach_limited <- function(ids, fac, rmin) {
+  iu <- which(!fsel)
+  nn <- as.integer(gal$NN_IDX[iu]) + 1L
+  gid <- ids[nn]
+  ux <- cos(gal$DEC * pi / 180) * cos(gal$RA * pi / 180)
+  uy <- cos(gal$DEC * pi / 180) * sin(gal$RA * pi / 180)
+  uz <- sin(gal$DEC * pi / 180)
+  m <- data.table(g = ids[fsel & ids >= 0], x = ux[fsel & ids >= 0], y = uy[fsel & ids >= 0],
+                  z = uz[fsel & ids >= 0], zz = gal$Z[fsel & ids >= 0])
+  cen <- m[, .(cx = mean(x), cy = mean(y), cz = mean(z), zg = median(zz)), by = g]
+  cen[, nrm := sqrt(cx^2 + cy^2 + cz^2)][, `:=`(cx = cx / nrm, cy = cy / nrm, cz = cz / nrm)]
+  m <- cen[m, on = "g"]
+  m[, ang := acos(pmin(1, x * cx + y * cy + z * cz))]
+  ext <- m[, .(amax = max(ang)), by = g]
+  cen <- ext[cen, on = "g"]
+  cen[, alim := fac * pmax(amax, rmin / cosmo$comoving_distance(zg))]
+  k <- match(gid, cen$g)
+  ok <- !is.na(k) & gid >= 0
+  a <- rep(Inf, length(iu))
+  a[ok] <- acos(pmin(1, ux[iu[ok]] * cen$cx[k[ok]] + uy[iu[ok]] * cen$cy[k[ok]] + uz[iu[ok]] * cen$cz[k[ok]]))
+  join <- ok & a <= cen$alim[pmax(k, 1L)]
+  ids[iu[join]] <- gid[join]
+  message(sprintf("attach=2: %d of %d unobserved targets join a group (%d have a grouped neighbour)",
+                  sum(join), length(iu), sum(ok)))
+  ids
+}
+
 rows <- list()
 dens_ratio <- NULL
 if (nzchar(opt$dens)) {
@@ -316,6 +348,7 @@ for (clip in clips) for (nu in nus) for (eta in etas) {
     if (!all(fsel)) {   # hybrid: map onto all targets, unobserved ones start ungrouped
       ids <- rep(-1L, nrow(gal)); ids[fsel] <- cat_fof$group_ids
       if (opt$attach == "1") ids <- attach_to_nn(ids)
+      if (opt$attach == "2") ids <- attach_limited(ids, as.numeric(opt$attach_r), as.numeric(opt$attach_min))
       cat_obj$group_ids <- ids
     }
     t_fof <- as.numeric(Sys.time() - t0, units = "secs")

@@ -599,12 +599,143 @@ photo-z-guided, llnomatch=0.3              & 0.900 / 0.859 & 0.865 / 0.774 & 0.8
         $1/p$ weights in the mass proxy.
 \end{enumerate}
 
+\subsection{DESI DR1 fibre assignment on the group-finder mocks}\label{sec:fba}
+The fibre-collision model above is now replaced by the real DESI DR1 BRIGHT fibre assignment.
+MockFBA was run on all nine group-finder mocks (r3--r5 $\times$ NFW/particle satellites;
+AbacusSummit small ph3000--3002), with 1024 realisations each and the DR1 good-hardware mask, by
+the fibre-assignment project. The files are in
+\path{/user1/sukhdeep/DESI_FBA_Project/GroupFinder_Mocks/} (README there).
+\begin{itemize}
+  \item \textbf{Targets}: BGS BRIGHT ($r<19.5$) within 1.645$^\circ$ of a DR1 BRIGHT tile; every
+        galaxy of the cut-sky at $r<19.5$ there is a target. No redshift failures.
+  \item \textbf{Observed}: realisation $k$ observed a target if bit $k$ of \code{GOODHW\_BITS} is set.
+        $P$ = \code{N\_GOODHW}/1024 is used as \code{P\_SEL}.
+  \item \textbf{Link to our mocks}: \code{CUTSKY\_ROW} is the row of our cut-sky parquet.
+        RA, Dec, redshift, magnitude, halo and central flag match exactly for every target
+        (checked on r3 NFW).
+  \item \textbf{Code}: \code{fba/fba\_export.py} writes the bits and $P$ of a sky box, joined in
+        \code{extract\_region.py --fba FILE --fba-k K}. \code{fba\_setk.py} gives another
+        realisation. \code{fba\_configs.py}, \code{fba\_run.sh}, \code{fba\_summary.py} and
+        \code{fba\_scatter.py} drive and collect the runs. Data are on pawna in
+        \path{/user/shadab/gama_groups/fba/}.
+\end{itemize}
+
+\paragraph{How hard the DR1 assignment is.} On r3 NFW (full sky), realisation 0 observes 57\% of
+the BRIGHT targets. 16.7\% are never observed in any realisation and 31.7\% in all of them. Two
+realisations share about 82\% of their observed galaxies. Centrals are observed with mean $P$ 0.59
+and satellites 0.45. Members of halos with $\ge20$ targets are observed at only 38\%, and a target
+with three or more neighbours within 62$''$ at 38\%. This is much harsher than the $K=1$ case
+above.
+
+\paragraph{Test.} Box RA 310--360$^\circ$, Dec $-10$ to $14^\circ$, $z<0.4$ (1191\,deg$^2$, 95\% inside
+the footprint). Its mean $P$ is 0.55, close to the DR1 average of 0.57, so it is a typical rather
+than a favourable region. It holds about 690\,000 BRIGHT targets per mock; 55\% are observed in
+realisation 0.
+\begin{itemize}
+  \item Truth is the target catalogue (halos with $\ge5$ targets and $M\ge10^{13}\,\Msun$), as before.
+  \item $z_\mathrm{eval}=0.4$.
+  \item Models from complete mocks: the $r<19.5$ models of \S\ref{sec:gravz} (trained on the
+        RA 100--140$^\circ$ patch).
+  \item ``Retrained'' (rt): E3 and the ML step refitted on a fibre-assigned mock, with the
+        incompleteness features. r3 NFW is used for r4, r4 NFW for r3 and r5, and ab3000 for ab3001
+        and ab3002 (and for ab3000 itself, the only in-sample case).
+  \item Photo-z is simulated (the mocks have none): fiducial $\sigma=0.013(1+z)$ with 2\% outliers,
+        pessimistic $\sigma=0.025(1+z)$ with 5\%.
+\end{itemize}
+
+\begin{table}[h]\centering\small
+\caption{DESI DR1 BRIGHT fibre assignment, realisation 0: population purity / completeness of the
+selected groups (ML mass, junk cut 0.4; $N\ge5$, $M\ge10^{13}$). Means over the 6 Sahyadri and the
+3 Abacus mocks. ``complete models'' = the $r<19.5$ models of complete mocks; ``retrained'' = E3 and
+ML refitted on a fibre-assigned mock.}\label{tab:fba}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}\toprule
+& \multicolumn{2}{c}{Sahyadri} & \multicolumn{2}{c}{Abacus}\\
+set-up & complete models & retrained & complete models & retrained\\\midrule
+all targets, true $z$ (no fibre assignment) & 0.926 / 0.899 & & 0.905 / 0.911 & \\\midrule
+\code{obs}: observed only               & 0.914 / 0.207 & 0.882 / 0.233 & 0.906 / 0.219 & 0.901 / 0.243\\
+\code{obs}, $1/p$ weights               & 0.802 / 0.286 & 0.861 / 0.362 & 0.740 / 0.284 & 0.877 / 0.383\\
+\code{hybrid}, attach to neighbour & 0.599 / 0.354 & 0.764 / 0.340 & 0.552 / 0.353 & 0.818 / 0.346\\
+\code{hybrid}, group-aware attach       & 0.646 / 0.352 & 0.778 / 0.334 & 0.599 / 0.352 & 0.822 / 0.346\\
+\code{nnz}, nearest-neighbour $z$ & 0.366 / 0.751 & 0.687 / 0.634 & 0.367 / 0.739 & 0.733 / 0.647\\
+\code{nnz}, llunobs 0.05                & 0.468 / 0.674 & 0.702 / 0.591 & 0.471 / 0.645 & 0.748 / 0.599\\
+photo-z-guided, llunobs 0.5             & 0.860 / 0.702 & 0.858 / 0.738 & 0.864 / 0.688 & 0.862 / 0.740\\
+photo-z-guided, llunobs 0.05            & 0.882 / 0.505 & 0.878 / 0.545 & 0.875 / 0.473 & 0.875 / 0.541\\
+\textbf{photo-z-guided, llunobs 1}      & 0.829 / 0.797 & \textbf{0.837 / 0.794} & 0.819 / 0.803 & \textbf{0.830 / 0.794}\\
+\quad the same, pessimistic photo-z     & 0.718 / 0.786 & 0.784 / 0.758 & 0.700 / 0.787 & 0.778 / 0.747\\\bottomrule
+\end{tabular}\end{table}
+
+\paragraph{Ceilings} (r4 NFW; ab3001 is within 0.02).
+\begin{itemize}
+  \item Of the 4044 target halos with $N\ge5$ and $M\ge10^{13}$, 93\% keep at least one observed
+        member, 63\% at least three, and only 34\% at least five (45\% at $z<0.1$, 26\% at $z>0.2$).
+  \item For 57\% of the unobserved members of these halos, the nearest observed target is in the
+        same halo. The median separation is 64$''$.
+  \item Over all unobserved targets, only 11\% of nearest-neighbour redshifts are within 500\,km/s
+        of the truth, and 33\% of the photo-z-guided ones (23\% with the pessimistic photo-z). Most
+        angular neighbours at $z<0.4$ are projections.
+\end{itemize}
+
+\paragraph{Results} (Table~\ref{tab:fba}).
+\begin{itemize}
+  \item \textbf{Observed galaxies alone cannot work.} Two thirds of the target halos keep fewer than
+        five observed members, so completeness is 0.21--0.24. $1/p$ weights lift it to 0.36--0.38
+        at lower purity. Attaching unobserved targets afterwards (\code{hybrid}, with or without
+        the group-aware limit) does not help: FoF on the observed galaxies has already missed
+        those halos.
+  \item \textbf{Keeping every target is essential}, as in \S\ref{sec:collisions}. With
+        nearest-neighbour redshifts the purity collapses (0.37) and the complete-mock E3 mass
+        breaks: its scatter goes above 4\,dex on r4. Retraining brings purity back to 0.69.
+  \item \textbf{Photo-z-guided borrowing is the key step.} At the same completeness it raises purity
+        from 0.37 to 0.86, even without retraining. With unobserved targets linking at full
+        length (llunobs 1) and retrained models: 0.837 / 0.794 (Sahyadri) and 0.830 / 0.794
+        (Abacus), against 0.93 / 0.90 without fibre assignment. Shortening their linking lengths
+        buys purity at a steep cost in completeness (llunobs 0.05: 0.88 / 0.55).
+  \item \textbf{Photo-z quality matters.} The pessimistic photo-z costs 0.05 in purity and 0.04 in
+        completeness (0.784 / 0.758). The real Legacy Surveys photo-z error distribution of BGS
+        targets should replace the Gaussian model.
+  \item \textbf{Mass}: retrained ML scatter is 0.34--0.36\,dex (0.27--0.29 without fibre assignment),
+        with bias $-0.06$ to $-0.10$\,dex.
+  \item \textbf{Realisations} (k = 0--4, models from k = 0; Table below). The scores barely change
+        between fibre-assignment realisations: rms 0.004--0.007 for the photo-z set-up. That is
+        smaller than the scatter between mocks (0.007--0.014). Plain nearest-neighbour borrowing
+        is noisier (0.008--0.036).
+\end{itemize}
+\begin{center}\small
+\begin{tabular}{lcc}\toprule
+5 realisations, mean $\pm$ realisation rms / mock rms & Sahyadri & Abacus\\\midrule
+photo-z-guided, llunobs 0.5, retrained: purity & $0.861\pm0.005/0.009$ & $0.856\pm0.007/0.014$\\
+\quad completeness & $0.734\pm0.004/0.007$ & $0.739\pm0.004/0.011$\\
+\code{nnz}, retrained: purity & $0.691\pm0.008/0.017$ & $0.693\pm0.036/0.037$\\
+\code{obs}, retrained: completeness & $0.232\pm0.005/0.012$ & $0.244\pm0.003/0.006$\\\bottomrule
+\end{tabular}\end{center}
+
+\paragraph{Caveats.}
+\begin{itemize}
+  \item \textbf{BRIGHT only.} Adding the Faint and Faint-HIP targets (observed with mean $P$ 0.34
+        and 0.58) gives more members but even lower completeness.
+  \item \textbf{One sky region.} The DR1 coverage varies from mean $P$ 0.4 to 0.8 across the sky.
+  \item \textbf{No redshift failures.}
+  \item The Sahyadri NFW and particle variants used different BGS-selection seeds in these files, so
+        they are not controlled pairs.
+  \item ``Group-aware attach'' (run\_nessie.R \code{attach=2}): an unobserved target joins its
+        nearest observed neighbour's group only if it lies within the group's projected extent
+        (at least 0.3\,Mpc/h).
+\end{itemize}
+\paragraph{Next.}
+\begin{itemize}
+  \item Use the real photo-z error distribution.
+  \item Tune the junk cut for the photo-z set-up.
+  \item Run the full DR1 footprint and add the Faint targets.
+  \item Use the pair (PIP) probabilities as ML features.
+\end{itemize}
+
 \subsection{Open issues}
 \begin{itemize}
-  \item Fibre collisions (\S\ref{sec:collisions}): at 91\% redshift completeness the population
-        scores drop from about 0.92 to 0.86, or to 0.90 / 0.86 with photo-z-guided borrowing. The independent-Bernoulli model ignores the pair
-        anti-correlation of real fibre assignment; the real assignment will tell how pessimistic
-        or optimistic this is.
+  \item Fibre assignment: with the real DESI DR1 BRIGHT assignment (55\% observed,
+        \S\ref{sec:fba}) the best set-up (photo-z-guided borrowing, llunobs 1, retrained) gives
+        0.84 / 0.79, against 0.93 / 0.90 without it. The result depends on the photo-z quality;
+        the real Legacy Surveys photo-z is needed.
   \item The mass scale depends on the galaxy--halo connection: about 0.07--0.1\,dex between
         Sahyadri and AbacusSummit (\S\ref{sec:abacus}). Training on a mix of HOD models, or
         fitting a mass-scale nuisance parameter, would make the selection more robust.
@@ -1460,10 +1591,10 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
   \item Remove the residual mass bias; test a radius term and a binned correction.
   \item Larger area and the AbacusSummit small-box mocks (a different galaxy model) to test
         how well the mass calibration and refinement transfer.
-  \item Started: targeting incompleteness with a simple fibre-collision model
-        (\S\ref{sec:collisions}). Next: a group-aware redshift borrowing (borrow from a
-        neighbour only when it is a group member, else keep the galaxy unlinked), training on
-        several collided mocks, then the real target assignment.
+  \item Done: targeting incompleteness with a simple fibre-collision model
+        (\S\ref{sec:collisions}) and the real DESI DR1 BRIGHT fibre assignment (\S\ref{sec:fba}).
+        Group-aware attaching does not help; photo-z-guided borrowing with all targets does.
+        Next: the real photo-z errors, the full DR1 footprint, Faint targets, PIP features.
 \end{enumerate}
 
 \end{document}

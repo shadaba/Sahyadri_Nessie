@@ -53,7 +53,7 @@ DEFAULTS = {
     "grouping": {   # setting D of the validation notes, photo-z-guided borrowing
         "sample": "nnz", "zfill": "Z_PZNN", "b0": 0.04, "r0": 35, "nu": 0.3, "dens": [4, 15],
         "eta": 0.2, "refine": [0.6, 2.5], "refine_minlogm": 13, "llunobs": 0.5, "llnomatch": 1,
-        "comp": "none", "weights": 0, "attach": 0, "zeval": 0.2,
+        "comp": "none", "weights": 0, "attach": 0, "attach_r": 1, "attach_min": 0.3, "zeval": 0.2,
     },
     "mass": {"coef": "calibrate", "start": os.path.join(HERE, "models", "mass_calib_sahyadri_r3.json")},
     "ml": {"model": "train", "cut": 0.4, "nmin": 5, "logm": 13.0},
@@ -200,7 +200,7 @@ def r_args(cfg, region, nz, coef, out, tables=True):
          f"h={cfg['cosmology']['h']}", f"om={cfg['cosmology']['omega_m']}",
          f"tables={1 if tables else 0}"]
     for k in ("sample", "zfill", "b0", "r0", "nu", "eta", "refine_minlogm", "llunobs", "llnomatch",
-              "comp", "weights", "attach", "zeval"):
+              "comp", "weights", "attach", "attach_r", "attach_min", "zeval"):
         if k in g and g[k] is not None:
             a.append(f"{k}={g[k]}")
     for k in ("dens", "refine"):

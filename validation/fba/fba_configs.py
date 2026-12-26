@@ -1,0 +1,120 @@
+"""Pipeline configs for group finding on the DESI DR1 fibre-assigned mocks (pawna).
+
+    python fba_configs.py W [K=0] [KM=K] [VARIANTS=all]
+KM: realisation whose retrained models are used (e.g. K=3 with the k0 models); VARIANTS: comma list
+of run variants to write (training configs only when KM == K).
+
+W/regions/<m>_k<K>.parquet are the region files (extract_region.py --fba): every BGS BRIGHT
+target of the box, with OBS (observed in realisation K), P_SEL = N_GOODHW / 1024 and the truth.
+
+Runs, per mock m and realisation K (workdir W/runs/<m>_k<K>_<variant>):
+  full      every target with its own redshift (OBS hidden): the no-fibre-assignment reference
+  obs       observed targets only
+  nnz       every target; an unobserved one takes the redshift of its nearest observed target
+            (no photo-z), linking lengths x llunobs = 0.5 (setting D)
+  hybrid    FoF on the observed; unobserved targets attached to their neighbour's group
+  nnzpz     nnz with photo-z-guided borrowing (simulated photo-z, sigma 0.013 (1+z), 2 % outliers)
+  obsw      obs with 1/P_SEL-weighted richness and luminosity (n_sel = round(sum w))
+  gaware    hybrid, but an unobserved target joins its neighbour's group only within the group's
+            projected extent (attach=2, run_nessie.R)
+  nnzlo, nnzpzlo  nnz / nnzpz with llunobs = 0.05: the pair linking length is the mean of the two
+            galaxies' scales, so two unobserved targets (often sharing one borrowed redshift)
+            practically never link, and an unobserved-observed pair links at about half length
+  nnzpzhi   nnzpz with llunobs = 1 (unobserved targets link like observed ones)
+  nnzpzhipess  nnzpzhi with a pessimistic photo-z (sigma 0.025 (1+z), 5 % outliers)
+These use the complete-mock models at r < 19.5 (bgs/r19.5/train/T_*; step 2, no retraining).
+  *_rt      the same with mass calibration and ML retrained on a fibre-assigned mock (step 3):
+            T_fba_<tr>_<variant> trained on mock tr (realisation K), scored on its held-out partner.
+Model choice as before: r3 -> r4 models, r4/r5 -> r3 models, Abacus -> ab3000 models.
+"""
+import os
+import sys
+
+import yaml
+
+W = sys.argv[1].rstrip("/")
+K = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+KM = int(sys.argv[3]) if len(sys.argv) > 3 else K
+ONLY = sys.argv[4].split(",") if len(sys.argv) > 4 else None
+B = "/user/shadab/gama_groups/bgs/r19.5"
+AREA = 1191.0          # box RA 310-360, Dec -10..14 (95 % of it inside the DR1 footprint)
+MOCKS = ["r3_satnfw", "r3_satparticles", "r4_satnfw", "r4_satparticles", "r5_satnfw", "r5_satparticles",
+         "ab3000", "ab3001", "ab3002"]
+VARIANTS = {"full": {"sample": "parent"},
+            "obs": {"sample": "obs"},
+            "nnz": {"sample": "nnz", "zfill": "Z_NN", "llunobs": 0.5},
+            "hybrid": {"sample": "hybrid", "zfill": "Z_NN", "attach": 1},
+            "nnzpz": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 0.5},
+            "obsw": {"sample": "obs", "weights": 1},
+            "gaware": {"sample": "hybrid", "zfill": "Z_NN", "attach": 2, "attach_r": 1.0, "attach_min": 0.3},
+            "nnzlo": {"sample": "nnz", "zfill": "Z_NN", "llunobs": 0.05},
+            "nnzpzlo": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 0.05},
+            "nnzpzhi": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
+            "nnzpzhipess": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0}}
+RETRAIN = ["obs", "nnz", "hybrid", "nnzpz", "obsw", "gaware", "nnzlo", "nnzpzlo", "nnzpzhi", "nnzpzhipess"]
+PHOTOZ = {"model": "gaussian", "sigma": 0.013, "f_cat": 0.02, "catmax": 0.5}   # nnzpz* only
+PHOTOZ_PESS = {"model": "gaussian", "sigma": 0.025, "f_cat": 0.05, "catmax": 0.5}   # *pess
+common = {"cosmology": {"h": 0.6736, "omega_m": 0.3138},
+          "incompleteness": {"photoz": {"model": "none"}},
+          "environment": {"radii": []}}
+
+
+def nz(m):
+    return f"{W}/nz/{m}_nz.csv" if m == "ab3002" else f"{B}/mocks/{m}_nz.csv"
+
+
+def cat(m, variant):
+    c = {"file": f"{W}/regions/{m}_k{K}.parquet", "nz": nz(m), "area_deg2": AREA,
+         "keep_columns": ["TARGETID"]}
+    if variant == "full":           # hide the fibre assignment: every target keeps its redshift
+        c["incompleteness"] = "none"
+        c["columns"] = {"OBS_FBA": "OBS", "P_SEL_FBA": "P_SEL"}
+    else:
+        c["incompleteness"] = "columns"
+    return c
+
+
+def model_of(m):
+    return "r4" if m.startswith("r3") else ("ab3000" if m.startswith("ab") else "r3")
+
+
+def grouping(variant):
+    return dict(VARIANTS[variant], zeval=0.4)
+
+
+def incompleteness(variant):
+    if variant.endswith("pess"):
+        return {"photoz": PHOTOZ_PESS}
+    return {"photoz": PHOTOZ if variant.startswith("nnzpz") else {"model": "none"}}
+
+
+os.makedirs(f"{W}/configs", exist_ok=True)
+n = 0
+# step 3 training: T_fba_<tr>_<variant>, trained on tr, scored on its partner
+pairs = {"r3": ("r3_satnfw", "r4_satnfw"), "r4": ("r4_satnfw", "r3_satnfw"), "ab3000": ("ab3000", "ab3001")}
+for t, (tr, held) in (pairs.items() if KM == K else []):
+    for v in RETRAIN:
+        wd = f"{W}/train/k{K}/T_fba_{t}_{v}"
+        cfg = dict(common, workdir=wd, grouping=grouping(v), incompleteness=incompleteness(v))
+        cfg["target"] = cat(held, v)
+        cfg["training"] = [dict(cat(tr, v), name=t)]
+        cfg["output"] = {"groups": f"{wd}/heldout_{held}_groups.parquet", "members": f"{wd}/heldout_{held}_members.parquet"}
+        yaml.safe_dump(cfg, open(f"{W}/configs/train_k{K}_{t}_{v}.yaml", "w"), sort_keys=False)
+        n += 1
+for m in MOCKS:
+    t = model_of(m)
+    for v in list(VARIANTS) + [x + "_rt" for x in RETRAIN]:
+        if ONLY and v not in ONLY:
+            continue
+        base = v.replace("_rt", "")
+        T = f"{W}/train/k{KM}/T_fba_{t}_{base}" if v.endswith("_rt") else f"{B}/train/T_{t}"
+        name = f"{m}_k{K}_{v}"
+        wd = f"{W}/runs/{name}"
+        cfg = dict(common, workdir=wd, grouping=grouping(base), incompleteness=incompleteness(base))
+        cfg["target"] = cat(m, base)
+        cfg["mass"] = {"coef": f"{T}/mass_calib.json"}
+        cfg["ml"] = {"model": f"{T}/ml_model.joblib"}
+        cfg["output"] = {"groups": f"{wd}/groups.parquet", "members": f"{wd}/members.parquet"}
+        yaml.safe_dump(cfg, open(f"{W}/configs/run_{name}.yaml", "w"), sort_keys=False)
+        n += 1
+print(f"{n} configs -> {W}/configs")
