@@ -159,7 +159,8 @@ def prepare(name, c, cfg, seed, dry):
             if "Z_PHOT" in t.column_names and pz.get("model") != "none":
                 pz["model"] = "column"
         print(f"{name}: incompleteness {mode} (selection {sel['model']}, photo-z {pz.get('model')})")
-        t = make_collisions.process(t, sel, pz, inc["borrowing"], seed=seed)
+        t = make_collisions.process(t, sel, pz, inc["borrowing"], seed=seed,
+                                    zfail=inc.get("zfail"))
 
     area = c.get("area_deg2")
     if area is None:

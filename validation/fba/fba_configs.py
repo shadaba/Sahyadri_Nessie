@@ -31,6 +31,10 @@ Runs, per mock m and realisation K (workdir W/runs/<m>_k<K>_<variant>):
                       residual in z x magnitude cells): window 2 (1.5) x the object's error
   nnzpzhilscor, nnzpzhilsobjcor  correlated photo-z errors (shared smooth part in z, r, colour),
                       global / per-object window
+  nnzpzhilscorpip     nnzpzhilscor plus the PIP pair features (FBA_W bits kept; ml_postprocess.py)
+  nnzpzhilscorzf(5)   nnzpzhilscor with redshift failures: an observed target fails with probability
+                      rising linearly in r from 0.5 % (r = 16) to 3 % (r = 19.5; mean ~2 %), or
+                      x2.5 (mean ~5 %, zf5); a failure becomes unobserved and keeps its photo-z
 These use the complete-mock models at r < 19.5 (bgs/r19.5/train/T_*; step 2, no retraining).
   *_rt      the same with mass calibration and ML retrained on a fibre-assigned mock (step 3):
             T_fba_<tr>_<variant> trained on mock tr (realisation K), scored on its held-out partner.
@@ -47,7 +51,8 @@ KM = int(sys.argv[3]) if len(sys.argv) > 3 else K
 ONLY = sys.argv[4].split(",") if len(sys.argv) > 4 else None
 TAG = os.environ.get("TAG", "")
 B = "/user/shadab/gama_groups/bgs/r19.5"
-AREA = 1191.0          # box RA 310-360, Dec -10..14 (95 % of it inside the DR1 footprint)
+AREA = 1191.0          # box RA 310-360, Dec -10..14 (95 % of it inside the DR1 footprint); only a
+                       # label: the density comes from the full-sky n(z) files (also for -full)
 MOCKS = ["r3_satnfw", "r3_satparticles", "r4_satnfw", "r4_satparticles", "r5_satnfw", "r5_satparticles",
          "ab3000", "ab3001", "ab3002"]
 VARIANTS = {"full": {"sample": "parent"},
@@ -69,10 +74,14 @@ VARIANTS = {"full": {"sample": "parent"},
             "nnzpzhilsobj": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
             "nnzpzhilsobj15": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
             "nnzpzhilscor": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
-            "nnzpzhilsobjcor": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0}}
+            "nnzpzhilsobjcor": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
+            "nnzpzhilscorpip": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
+            "nnzpzhilscorzf": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
+            "nnzpzhilscorzf5": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0}}
 NSIG = {"nnzpzhilsn1": 1.0, "nnzpzhilsn3": 3.0,       # photo-z match window (default 2 sigma_match)
         "nnzpzhilsobj15": 1.5}
-RETRAIN = ["obs", "nnz", "hybrid", "nnzpz", "obsw", "gaware", "nnzlo", "nnzpzlo", "nnzpzhi", "nnzpzhipess", "nnzpzls", "nnzpzhils", "nnzpzhilsn1", "nnzpzhilsn3", "nnzpzmls", "nnzpzhilsobj", "nnzpzhilsobj15", "nnzpzhilscor", "nnzpzhilsobjcor"]
+RETRAIN = ["obs", "nnz", "hybrid", "nnzpz", "obsw", "gaware", "nnzlo", "nnzpzlo", "nnzpzhi", "nnzpzhipess", "nnzpzls", "nnzpzhils", "nnzpzhilsn1", "nnzpzhilsn3", "nnzpzmls", "nnzpzhilsobj", "nnzpzhilsobj15", "nnzpzhilscor", "nnzpzhilsobjcor",
+           "nnzpzhilscorpip", "nnzpzhilscorzf", "nnzpzhilscorzf5"]
 PHOTOZ = {"model": "gaussian", "sigma": 0.013, "f_cat": 0.02, "catmax": 0.5}   # nnzpz* only
 PHOTOZ_PESS = {"model": "gaussian", "sigma": 0.025, "f_cat": 0.05, "catmax": 0.5}   # *pess
 # *ls: real Legacy Surveys DR9 (9.1) photo-z residuals of GAMA galaxies outside the photo-z training set,
@@ -91,14 +100,14 @@ common = {"cosmology": {"h": 0.6736, "omega_m": 0.3138},
 
 
 def nz(m):
-    if TAG == "-bf":
+    if "bf" in TAG:
         return f"{W}/nz/{m}-bf_nz.csv"
     return f"{W}/nz/{m}_nz.csv" if m == "ab3002" else f"{B}/mocks/{m}_nz.csv"
 
 
 def cat(m, variant):
     c = {"file": f"{W}/regions/{m}{TAG}_k{K}.parquet", "nz": nz(m), "area_deg2": AREA,
-         "keep_columns": ["TARGETID"]}
+         "keep_columns": ["TARGETID"] + ([f"FBA_W{i:02d}" for i in range(32)] if variant.endswith("pip") else [])}
     if variant == "full":           # hide the fibre assignment: every target keeps its redshift
         c["incompleteness"] = "none"
         c["columns"] = {"OBS_FBA": "OBS", "P_SEL_FBA": "P_SEL"}
@@ -117,7 +126,7 @@ def grouping(variant):
 
 def faint(pz):
     """the BRIGHT + FAINT sample needs residuals of galaxies fainter than r = 19.5"""
-    if TAG != "-bf" or pz.get("model") != "empirical":
+    if "bf" not in TAG or pz.get("model") != "empirical":
         return pz
     f = pz["file"].replace("calib_r195_notrain", "calib_r202_notrain")
     return dict(pz, file=f)
@@ -134,10 +143,13 @@ def _incompleteness(variant):
         return {"photoz": PHOTOZ_PESS}
     if "ls" in variant[5:]:
         b = {"nsig": NSIG[variant]} if variant in NSIG else {}
-        pz = PHOTOZ_LS_COR if variant.endswith("cor") else PHOTOZ_LS_OBJ
+        pz = PHOTOZ_LS_COR if "cor" in variant else PHOTOZ_LS_OBJ
         if "obj" in variant:
             return {"photoz": pz, "borrowing": dict(b, window="object")}
-        if variant.endswith("cor"):
+        if "zf" in variant:
+            f = 2.5 if variant.endswith("zf5") else 1.0
+            return {"photoz": pz, "zfail": {"r_lo": 16.0, "p_lo": 0.005 * f, "r_hi": 19.5, "p_hi": 0.03 * f}}
+        if "cor" in variant:
             return {"photoz": pz, **({"borrowing": b} if b else {})}
         return dict({"photoz": PHOTOZ_LS}, **({"borrowing": b} if b else {}))
     return {"photoz": PHOTOZ if variant.startswith("nnzpz") else {"model": "none"}}

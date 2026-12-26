@@ -25,7 +25,13 @@ are taken from the rows of the run (row_idx, redshift z_used), the target halos 
 richness (n_par), and three more features describe the incompleteness of each group: the mean
 selection probability of its members (pbar), the weighted richness sum 1/P_SEL (n_w) and the
 weighted luminosity (logLw), and the fraction of members without their own redshift (f_unobs), and with photo-z regions the
-fraction that kept their photo-z (f_pzonly). The feature list is stored with the model.
+fraction that kept their photo-z (f_pzonly). With the fibre-assignment bit words of all 1024
+realisations in the region (FBA_W00..FBA_W31, the DESI PIP bits), two pair features: n_pip, the
+richness implied by the inverse pair probabilities of the observed member pairs,
+(1 + sqrt(1 + 8 S)) / 2 with S = sum 1024 / N_ij (N_ij = realisations observing both), and
+pip_corr, the mean over all member pairs of log10(1024 N_ij / (N_i N_j)), which is negative for
+pairs that compete for fibres. Groups above PIP_NMAX members use their PIP_NMAX brightest, with
+S scaled by the number of observed pairs. The feature list is stored with the model.
 Apply prints the population metrics as in run_nessie.R (richness tolerance: a group with >= 3
 members recovers a halo with >= 5): for the E3 mass, the ML mass, and the ML mass plus the junk cut
 (only groups with ML mass >= 10^logM are dropped). With out_suffix it writes
@@ -72,6 +78,48 @@ def environment(gal, G):
 
 
 FEAT_P = ["pbar", "n_w", "logLw", "f_unobs"]
+FEAT_PIP = ["n_pip", "pip_corr"]
+PIP_NMAX = 60
+_POP = np.array([bin(i).count("1") for i in range(256)], np.uint8)
+
+
+def popcount(w):
+    """number of set bits per row of an (n, 32) uint32 array"""
+    return _POP[np.ascontiguousarray(w).view(np.uint8)].reshape(len(w), -1).sum(1, dtype=np.int32)
+
+
+def pip_features(gid, obs, words, nmax=PIP_NMAX, chunk=2_000_000):
+    """n_pip and pip_corr per group from member bit words; rows are sorted by group, brightest
+    first. Returns a DataFrame indexed by group id."""
+    ug, start, size = np.unique(gid, return_index=True, return_counts=True)
+    ni = popcount(words).astype(float)
+    nobs_all = np.add.reduceat(obs.astype(int), start)
+    use = np.minimum(size, nmax)
+    ia, ib, owner = [], [], []
+    for n in np.unique(use[use >= 2]):
+        g = np.flatnonzero(use == n)
+        a, b = np.triu_indices(n, 1)
+        ia.append((start[g][:, None] + a).ravel())
+        ib.append((start[g][:, None] + b).ravel())
+        owner.append(np.repeat(g, len(a)))
+    S = np.zeros(len(ug)); cs = np.zeros(len(ug)); npair = np.zeros(len(ug)); nop = np.zeros(len(ug))
+    if ia:
+        ia, ib, owner = np.concatenate(ia), np.concatenate(ib), np.concatenate(owner)
+        for c0 in range(0, len(ia), chunk):
+            a, b, o = ia[c0:c0 + chunk], ib[c0:c0 + chunk], owner[c0:c0 + chunk]
+            nij = popcount(words[a] & words[b]).astype(float)
+            both = obs[a] & obs[b]
+            np.add.at(S, o[both], 1024 / np.maximum(nij[both], 1))
+            np.add.at(nop, o, both)
+            np.add.at(cs, o, np.log10(1024 * np.maximum(nij, 0.5) / np.maximum(ni[a] * ni[b], 1)))
+            np.add.at(npair, o, 1)
+    # observed pairs among all members vs among the PIP_NMAX used
+    full_pairs = nobs_all * (nobs_all - 1) / 2
+    S = np.where(nop > 0, S * full_pairs / np.maximum(nop, 1), 0)
+    n_pip = np.where(nobs_all >= 2, (1 + np.sqrt(1 + 8 * S)) / 2, nobs_all * 1024 / np.maximum(
+        np.add.reduceat(ni * obs, start), 1))
+    return pd.DataFrame({"n_pip": n_pip, "pip_corr": np.where(npair > 0, cs / np.maximum(npair, 1), 0.0)},
+                        index=ug)
 
 
 def load(region, prefix):
@@ -83,9 +131,10 @@ def load(region, prefix):
             Hh["n_par"] = Hh.n
         Hh["n_par"] = Hh.n_par.fillna(0)
     cols = pq.read_schema(region).names
+    wcols = [f"FBA_W{i:02d}" for i in range(32)] if "FBA_W00" in cols and "OBS" in cols else []
     gal = pq.read_table(region, columns=["RA", "DEC", "Z", "R_MAG_ABS"] +
                         (["P_SEL", "OBS"] if "P_SEL" in cols else []) +
-                        (["PZ_MATCH"] if "PZ_MATCH" in cols else [])).to_pandas()
+                        (["PZ_MATCH"] if "PZ_MATCH" in cols else []) + wcols).to_pandas()
     grp = pq.read_table(glob.glob(prefix + "_groups_*.parquet")[0]).to_pandas()
     if "row_idx" in grp:                       # rows and redshifts used by the run
         gal = gal.iloc[grp.row_idx.values].reset_index(drop=True)
@@ -109,6 +158,11 @@ def load(region, prefix):
         if "PZ_MATCH" in m:   # members that kept their photo-z (no consistent neighbour)
             G["f_pzonly"] = ((1 - m.OBS) * (1 - m.PZ_MATCH)).groupby(m.group_id).mean().reindex(G.index)
         G["logLw"] = np.log10((w * 10 ** m.L).groupby(m.group_id).sum()).reindex(G.index)
+    if wcols:
+        pf = pip_features(m.group_id.values, m.OBS.values.astype(bool),
+                          m[wcols].values.astype(np.uint32))
+        G["n_pip"] = pf.n_pip.reindex(G.index)
+        G["pip_corr"] = pf.pip_corr.reindex(G.index)
     G["n_bright"] = (m.R_MAG_ABS < -20.5).groupby(m.group_id).sum().reindex(G.index)
     G = G.reset_index()
     G["lmsel"] = np.log10(G.M_sel)
@@ -147,7 +201,8 @@ def main():
         region, prefix, model = sys.argv[2:5]
         target = sys.argv[5] if len(sys.argv) > 5 else "dominant"
         G, _ = load(region, prefix)
-        feat = FEAT + (FEAT_P if "pbar" in G else []) + (["f_pzonly"] if "f_pzonly" in G else [])
+        feat = FEAT + (FEAT_P if "pbar" in G else []) + (["f_pzonly"] if "f_pzonly" in G else []) + \
+            (FEAT_PIP if "n_pip" in G else [])
         tr = G[(G.n >= 2) & (G.z_grp < ZMAX) & (G.uniq if target == "uniq" else True)]
         reg = gbr().fit(tr[feat], tr.ltrue)
         # out-of-fold masses for every group, to train the classifier on realistic mass errors

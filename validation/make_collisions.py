@@ -222,10 +222,26 @@ def borrowing(z, zp, obs, xyz, sig, cfg, zerr=None):
     return out
 
 
-def process(t, sel_cfg, pz_cfg, borrow_cfg, seed=1, verbose=True):
-    """add NFIB, P_SEL, OBS, Z_PHOT, Z_NN, SEP_NN, NN_IDX, Z_PZNN, PZNN_IDX, PZ_MATCH to table t"""
+def redshift_failures(t, obs, cfg, rng):
+    """observed targets whose redshift fails: probability linear in apparent r from p_lo at r_lo to
+    p_hi at r_hi (clipped outside). A failure becomes an unobserved target (keeps its photo-z)."""
+    r = col(t, cfg.get("mag_col", "R_MAG_APP"))
+    x = np.clip((r - cfg["r_lo"]) / (cfg["r_hi"] - cfg["r_lo"]), 0, 1)
+    pf = cfg["p_lo"] + (cfg["p_hi"] - cfg["p_lo"]) * x
+    fail = obs & (rng.random(len(obs)) < pf)
+    print(f"redshift failures: {fail.sum()} of {obs.sum()} observed ({fail.sum() / max(obs.sum(), 1):.4f})")
+    return fail
+
+
+def process(t, sel_cfg, pz_cfg, borrow_cfg, seed=1, verbose=True, zfail=None):
+    """add NFIB, P_SEL, OBS, Z_PHOT, Z_NN, SEP_NN, NN_IDX, Z_PZNN, PZNN_IDX, PZ_MATCH (and ZFAIL with
+    zfail) to table t"""
     xyz = unit(col(t, "RA"), col(t, "DEC"))
     nf, p, obs = selection(t, xyz, sel_cfg, np.random.default_rng(seed))
+    fail = None
+    if zfail:
+        fail = redshift_failures(t, obs, zfail, np.random.default_rng(seed + 2000))
+        obs = obs & ~fail
     zp, sig, zerr = photoz(t, pz_cfg, np.random.default_rng(seed + 1000))
     z = col(t, "Z")                      # NaN allowed for unobserved targets of real data
     b = borrowing(z, zp, obs, xyz, sig, borrow_cfg, zerr)
@@ -237,13 +253,15 @@ def process(t, sel_cfg, pz_cfg, borrow_cfg, seed=1, verbose=True):
         cols["Z_PHOT"] = zp.astype("float32")
     if zerr is not None:
         cols["Z_PHOT_ERR"] = zerr.astype("float32")
+    if fail is not None:
+        cols["ZFAIL"] = fail.astype("int8")
     for name, v in cols.items():
         if name in t.column_names:
             t = t.drop([name])
         t = t.append_column(name, pa.array(v))
     md = dict(t.schema.metadata or {})
     md[b"collisions"] = json.dumps(dict(selection=sel_cfg, photoz=pz_cfg, borrowing=borrow_cfg,
-                                        seed=seed, sigma_match=sig), default=str).encode()
+                                        seed=seed, sigma_match=sig, zfail=zfail), default=str).encode()
     t = t.replace_schema_metadata(md)
     if verbose:
         report(t, nf, obs, z, b)

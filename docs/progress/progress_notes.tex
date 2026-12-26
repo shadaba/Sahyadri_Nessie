@@ -750,7 +750,12 @@ BRIGHT + Faint (test box), correlated & 0.782 / 0.744 & 0.777 / 0.742\\
 \quad without fibre assignment & 0.918 / 0.909 & 0.900 / 0.918\\\midrule
 full DR1 footprint (BRIGHT), correlated & \textbf{0.809 / 0.791} & 0.795 / 0.789\\
 \quad without fibre assignment & 0.924 / 0.897 & 0.906 / 0.911\\
-\quad observed only & 0.884 / 0.262 & 0.871 / 0.274\\\bottomrule
+\quad observed only & 0.884 / 0.262 & 0.871 / 0.274\\
+full DR1 footprint, BRIGHT + Faint, correlated & 0.784 / 0.764 & 0.773 / 0.757\\
+\quad without fibre assignment & 0.916 / 0.908 & 0.900 / 0.918\\\midrule
+test box, correlated, + PIP features & 0.809 / 0.775 & 0.797 / 0.772\\
+\quad + redshift failures (2.4\% of observed) & 0.808 / 0.773 & 0.796 / 0.765\\
+\quad + redshift failures (5.9\% of observed) & 0.802 / 0.770 & 0.789 / 0.765\\\bottomrule
 \end{tabular}\end{center}
 \begin{itemize}
   \item \textbf{Per-object windows} add about 0.01--0.02 in completeness at $2\sigma$ but
@@ -770,6 +775,25 @@ full DR1 footprint (BRIGHT), correlated & \textbf{0.809 / 0.791} & 0.795 / 0.789
         57\% observed). Retrained on the full footprint: 0.809 / 0.791 (Sahyadri) and
         0.795 / 0.789 (Abacus). Completeness is 0.015 higher than in the test box, which has a
         lower mean $P$ (0.553) and more edges. The test box was representative.
+  \item \textbf{Full footprint with Faint targets} (tag \code{-fullbf}; 11.2M targets per mock,
+        50\% observed): 0.784 / 0.764 (Sahyadri) and 0.773 / 0.757 (Abacus), the same 0.025 cost
+        as in the box.
+  \item \textbf{Junk cut.} Over cuts of 0.3--0.6 the harmonic mean of purity and completeness changes by
+        less than 0.01 for every set-up; the cut only trades one for the other (full footprint:
+        0.785 / 0.806 at 0.3, 0.809 / 0.791 at 0.4, 0.832 / 0.768 at 0.5, 0.856 / 0.733 at 0.6).
+        0.4 stays.
+  \item \textbf{PIP features.} From the 1024 assignment bits (\code{FBA\_W00}--\code{W31} kept in
+        the region), \code{ml\_postprocess.py} adds \code{n\_pip}, the richness implied by the inverse
+        pair probabilities of the observed member pairs, and \code{pip\_corr}, the mean
+        $\log_{10}[1024\,N_{ij}/(N_iN_j)]$ over member pairs (negative for pairs that compete for
+        fibres). No gain: 0.809 / 0.775 against 0.807 / 0.775, and neither feature is among the
+        classifier's ten most important (permutation importance). The per-galaxy probabilities
+        (\code{pbar}, \code{n\_w}, \code{f\_unobs}) already carry this information.
+  \item \textbf{Redshift failures} (\code{incompleteness.zfail}, make\_collisions.py): an observed
+        target fails with probability rising linearly in $r$ from 0.5\% ($r=16$) to 3\%
+        ($r=19.5$), or 2.5 times that; the failure becomes an unobserved target with its photo-z.
+        2.4\% (5.9\%) of observed targets fail and the scores drop by 0.002 (0.005). The
+        model is an assumption, not a fit to DESI.
   \item \textbf{Mass}: retrained ML scatter is 0.34--0.36\,dex (0.27--0.29 without fibre assignment),
         with bias $-0.06$ to $-0.10$\,dex.
   \item \textbf{Realisations} (k = 0--4, models from k = 0; Table below). The scores barely change
@@ -790,7 +814,7 @@ photo-z-guided, llunobs 0.5, retrained: purity & $0.861\pm0.005/0.009$ & $0.856\
 \begin{itemize}
   \item \textbf{Faint targets} lower both scores by 0.025 (above); the photo-z calibration is thin
         beyond $r=19.8$.
-  \item \textbf{No redshift failures.}
+  \item \textbf{Redshift failures} are modelled (above), not taken from DESI data.
   \item The Sahyadri NFW and particle variants used different BGS-selection seeds in these files, so
         they are not controlled pairs.
   \item ``Group-aware attach'' (run\_nessie.R \code{attach=2}): an unobserved target joins its
@@ -799,11 +823,12 @@ photo-z-guided, llunobs 0.5, retrained: purity & $0.861\pm0.005/0.009$ & $0.856\
 \end{itemize}
 \paragraph{Next.}
 \begin{itemize}
-  \item Done: real photo-z errors, per-object windows, correlated errors, Faint targets and the
-        full DR1 footprint (above).
-  \item Tune the junk cut for the photo-z set-up.
-  \item Use the pair (PIP) probabilities as ML features.
-  \item Full footprint with Faint targets; redshift failures.
+  \item Done: real photo-z errors, per-object windows, correlated errors, Faint targets, the full
+        DR1 footprint (with and without Faint), junk cut, PIP features and redshift failures (above).
+  \item Remaining levers need more information per unobserved target than the photo-z point estimate,
+        e.g.\ the full photo-z PDF in the borrowing, or a member-level classifier for borrowed
+        redshifts.
+  \item A photo-z calibration sample fainter than GAMA ($r>19.8$) for the Faint targets.
 \end{itemize}
 
 \subsection{Open issues}
@@ -1672,7 +1697,8 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
         (\S\ref{sec:collisions}) and the real DESI DR1 BRIGHT fibre assignment (\S\ref{sec:fba}).
         Group-aware attaching does not help; photo-z-guided borrowing with all targets does.
         With the real LS DR9 photo-z errors (correlated) on the full DR1 footprint: 0.81 / 0.79;
-        Faint targets cost 0.025. Next: PIP features, junk-cut tuning, redshift failures.
+        Faint targets cost 0.025 (0.78 / 0.76 on the full footprint); the junk cut is at its optimum,
+        PIP features add nothing and 2--6\% redshift failures cost at most 0.005.
 \end{enumerate}
 
 \end{document}

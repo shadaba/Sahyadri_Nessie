@@ -48,14 +48,16 @@ order = ["full", "obs", "obs_rt", "obsw", "obsw_rt", "hybrid", "hybrid_rt", "gaw
          "nnz", "nnz_rt", "nnzlo", "nnzlo_rt", "nnzpz", "nnzpz_rt", "nnzpzlo", "nnzpzlo_rt", "nnzpzhi", "nnzpzhi_rt", "nnzpzhipess", "nnzpzhipess_rt", "nnzpzls", "nnzpzls_rt",
          "nnzpzhils", "nnzpzhils_rt", "nnzpzhilsn1", "nnzpzhilsn1_rt", "nnzpzhilsn3", "nnzpzhilsn3_rt",
          "nnzpzmls", "nnzpzmls_rt", "nnzpzhilsobj", "nnzpzhilsobj_rt", "nnzpzhilsobj15", "nnzpzhilsobj15_rt",
-         "nnzpzhilscor", "nnzpzhilscor_rt", "nnzpzhilsobjcor", "nnzpzhilsobjcor_rt"]
+         "nnzpzhilscor", "nnzpzhilscor_rt", "nnzpzhilsobjcor", "nnzpzhilsobjcor_rt",
+         "nnzpzhilscorpip_rt", "nnzpzhilscorzf_rt", "nnzpzhilscorzf5_rt"]
 cols = []
 for s in ["N5_M13", "N5_M13.5", "N3_M13"]:
     cols += [f"mlj_pur_{s}", f"mlj_comp_{s}"]
 cols += ["e3_pur_N5_M13", "e3_comp_N5_M13", "scat_ml", "bias_ml"]
 for fam, g in d.groupby("family"):
     print(f"== {fam} ({g.mock.nunique()} mocks), observed fraction {g.f_obs.mean():.3f}; ML+junk 0.4 unless e3")
-    t = g.groupby("variant")[cols].mean().reindex([o for o in order if o in set(g.variant)])
+    t = g.groupby("variant")[cols].mean()
+    t = t.reindex([o for o in order if o in t.index] + sorted(set(t.index) - set(order)))
     t.columns = [c.replace("mlj_", "").replace("_comp_", "_c_").replace("_pur_", "_p_") for c in t.columns]
     print(t.round(3).to_string())
 print(f"-> {W}/summary_k{K}.csv")
