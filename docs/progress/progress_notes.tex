@@ -726,9 +726,50 @@ photo-z-guided, llunobs 0.5             & 0.818 / 0.707 & 0.827 / 0.719 & 0.811 
         \end{itemize}
         The set-up is close to a plateau; further gains need more information per target than
         the photo-z point estimate.
-  \item \textbf{Independent draws}: each mock galaxy gets an independent photo-z error. Real
-        errors of similar galaxies (e.g.\ red members of one group) are probably correlated, which
-        could help or hurt the borrowing.
+  \item \textbf{Per-object widths.} \code{Z\_PHOT\_STD} is well calibrated on GAMA: NMAD of
+        $\Delta z/\sigma$ 0.94, 70\% of galaxies within $1\sigma$ and 94\% within $2\sigma$. By
+        $\sigma$ quintile the NMAD runs from 0.009 to 0.033 and the outlier rate from 0.2\% to 20\%.
+        The empirical model now draws the residual and its $\sigma$ jointly in $z\times r$ cells
+        (\code{nmag 4}, \code{zerr\_col}), and \code{window: object} sets each target's match window
+        to $n\sigma$ times its own $\sigma$ (floor 0.005).
+  \item \textbf{Correlated errors.} A kNN median ($k=200$) of the residuals of similar GAMA galaxies
+        in (z, $r$, rest-frame $g-r$ percentile) gives the shared part: rms 0.010, and removing it
+        lowers the NMAD from 0.0174 to 0.0155. Each mock galaxy gets the shared part of its
+        nearest calibration neighbours plus an independent draw (\code{systematic\_k}), so members of
+        a group get similar errors. Mock $g-r$ is \code{G\_R\_REST}.
+\end{itemize}
+\begin{center}\small
+\begin{tabular}{lcc}\toprule
+real LS photo-z, llunobs 1, retrained & Sahyadri & Abacus\\\midrule
+global window $2\sigma$ (independent errors) & 0.802 / 0.759 & 0.794 / 0.758\\
+per-object window $2\sigma$ & 0.800 / 0.776 & 0.784 / 0.768\\
+per-object window $1.5\sigma$ & 0.805 / 0.763 & 0.796 / 0.762\\
+correlated errors, global window & \textbf{0.807 / 0.775} & 0.798 / 0.772\\
+correlated errors, per-object window & 0.794 / 0.781 & 0.781 / 0.772\\\midrule
+BRIGHT + Faint (test box), correlated & 0.782 / 0.744 & 0.777 / 0.742\\
+\quad without fibre assignment & 0.918 / 0.909 & 0.900 / 0.918\\\midrule
+full DR1 footprint (BRIGHT), correlated & \textbf{0.809 / 0.791} & 0.795 / 0.789\\
+\quad without fibre assignment & 0.924 / 0.897 & 0.906 / 0.911\\
+\quad observed only & 0.884 / 0.262 & 0.871 / 0.274\\\bottomrule
+\end{tabular}\end{center}
+\begin{itemize}
+  \item \textbf{Per-object windows} add about 0.01--0.02 in completeness at $2\sigma$ but
+        cost as much purity; the harmonic mean barely moves. The fraction of borrowed redshifts
+        within 500\,km/s rises from 0.266 to 0.270 ($2\sigma$) and 0.293 ($1.5\sigma$).
+  \item \textbf{Correlated errors do not hurt}: slightly better than independent draws
+        (+0.005 purity, +0.016 completeness). Neighbours with a shared offset still borrow each
+        other's spectroscopic redshift. This is the realistic baseline.
+  \item \textbf{Faint targets} (tag \code{-bf}; 1.12M targets in the box against 690k, 48\%
+        observed): 0.025 lower in both. Faint targets are observed less often and have worse
+        photo-z. The calibration sample is extended to $r_\mathrm{LS}<20.2$ (62\,700 galaxies,
+        16\,000 fainter than 19.5), but GAMA stops at $r\approx19.8$, so the faintest Faint targets
+        use the $r=19.5$--19.8 residuals. The truth sample also changes (more, fainter
+        halos have $\ge5$ members), so this is not a like-for-like comparison.
+        $n(z)$: $n(r<19.5)+0.695\,[n(r<20.175)-n(r<19.5)]$ (\code{fba/fba\_nz\_bf.py}).
+  \item \textbf{Full DR1 footprint} (tag \code{-full}; 6.9M BRIGHT targets per mock at $z<0.4$,
+        57\% observed). Retrained on the full footprint: 0.809 / 0.791 (Sahyadri) and
+        0.795 / 0.789 (Abacus). Completeness is 0.015 higher than in the test box, which has a
+        lower mean $P$ (0.553) and more edges. The test box was representative.
   \item \textbf{Mass}: retrained ML scatter is 0.34--0.36\,dex (0.27--0.29 without fibre assignment),
         with bias $-0.06$ to $-0.10$\,dex.
   \item \textbf{Realisations} (k = 0--4, models from k = 0; Table below). The scores barely change
@@ -747,9 +788,8 @@ photo-z-guided, llunobs 0.5, retrained: purity & $0.861\pm0.005/0.009$ & $0.856\
 
 \paragraph{Caveats.}
 \begin{itemize}
-  \item \textbf{BRIGHT only.} Adding the Faint and Faint-HIP targets (observed with mean $P$ 0.34
-        and 0.58) gives more members but even lower completeness.
-  \item \textbf{One sky region.} The DR1 coverage varies from mean $P$ 0.4 to 0.8 across the sky.
+  \item \textbf{Faint targets} lower both scores by 0.025 (above); the photo-z calibration is thin
+        beyond $r=19.8$.
   \item \textbf{No redshift failures.}
   \item The Sahyadri NFW and particle variants used different BGS-selection seeds in these files, so
         they are not controlled pairs.
@@ -759,20 +799,20 @@ photo-z-guided, llunobs 0.5, retrained: purity & $0.861\pm0.005/0.009$ & $0.856\
 \end{itemize}
 \paragraph{Next.}
 \begin{itemize}
-  \item Done: the real photo-z error distribution (above).
-  \item Use the per-object photo-z PDF width (\code{Z\_PHOT\_STD}) in the match window, and
-        colour-dependent (correlated) errors.
+  \item Done: real photo-z errors, per-object windows, correlated errors, Faint targets and the
+        full DR1 footprint (above).
   \item Tune the junk cut for the photo-z set-up.
-  \item Run the full DR1 footprint and add the Faint targets.
   \item Use the pair (PIP) probabilities as ML features.
+  \item Full footprint with Faint targets; redshift failures.
 \end{itemize}
 
 \subsection{Open issues}
 \begin{itemize}
   \item Fibre assignment: with the real DESI DR1 BRIGHT assignment (55\% observed,
         \S\ref{sec:fba}) the best set-up (photo-z-guided borrowing, llunobs 1, retrained) gives
-        0.84 / 0.79 with the fiducial photo-z, and 0.80 / 0.76 with the real Legacy Surveys DR9
-        photo-z errors, against 0.93 / 0.90 without fibre assignment.
+        0.84 / 0.79 with the fiducial photo-z, and 0.81 / 0.79 on the full DR1 footprint with the
+        real Legacy Surveys DR9 photo-z errors (correlated), against 0.92 / 0.90 without fibre
+        assignment.
   \item The mass scale depends on the galaxy--halo connection: about 0.07--0.1\,dex between
         Sahyadri and AbacusSummit (\S\ref{sec:abacus}). Training on a mix of HOD models, or
         fitting a mass-scale nuisance parameter, would make the selection more robust.
@@ -1631,8 +1671,8 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
   \item Done: targeting incompleteness with a simple fibre-collision model
         (\S\ref{sec:collisions}) and the real DESI DR1 BRIGHT fibre assignment (\S\ref{sec:fba}).
         Group-aware attaching does not help; photo-z-guided borrowing with all targets does.
-        With the real LS DR9 photo-z errors: 0.80 / 0.76. Next: the full DR1 footprint, Faint
-        targets, PIP features, per-object photo-z widths.
+        With the real LS DR9 photo-z errors (correlated) on the full DR1 footprint: 0.81 / 0.79;
+        Faint targets cost 0.025. Next: PIP features, junk-cut tuning, redshift failures.
 \end{enumerate}
 
 \end{document}

@@ -14,14 +14,25 @@ A simple stand-in for full target assignment. Three independent pieces, each con
      gaussian   Z + sigma (1 + Z) N(0, 1); a fraction f_cat of catastrophic failures, drawn
                 uniformly in [0, catmax]
      empirical  residuals (z_phot - z_spec) / (1 + z_spec) resampled, in quantile bins of z_spec,
-                from a calibration file (csv or parquet) with columns zspec_col, zphot_col
+                from a calibration file (csv or parquet) with columns zspec_col, zphot_col.
+                Optional: nmag > 1 also bins in apparent magnitude (mag_col in the calibration
+                file, mag_cat_col in the catalogue, default R_MAG_APP); zerr_col (e.g. the LS
+                Z_PHOT_STD) is drawn jointly with the residual and written as Z_PHOT_ERR.
+                systematic_k > 0: correlated errors. The residual is split into a smooth part
+                mu(z, mag, colour percentile at fixed z), the median residual of the
+                systematic_k nearest calibration galaxies in that space (colour_col in the
+                calibration file, colour_cat_col in the catalogue, default G_R_REST), and the rest
+                eps = res - mu; a catalogue galaxy gets mu at its own (z, mag, colour) plus an eps
+                drawn as above, so similar galaxies (e.g. members of one group) share mu
      python     "file.py:func" or "module:func", called as func(z, table, rng) -> z_phot
      column     Z_PHOT is already in the catalogue (real data)
      none       no photo-z: Z_PZNN is then the plain nearest-neighbour redshift
 3. Redshift borrowing for the unobserved targets:
      Z_NN, NN_IDX, SEP_NN        nearest observed target on the sky (redshift, 0-based row, arcsec)
      Z_PZNN, PZNN_IDX, PZ_MATCH  nearest observed target within theta (among the k nearest) whose
-                                 redshift agrees with Z_PHOT to nsig * sigma_match * (1 + Z_PHOT);
+                                 redshift agrees with Z_PHOT to nsig * sigma_match * (1 + Z_PHOT)
+                                 (window: global), or to nsig * max(Z_PHOT_ERR, err_floor) with the
+                                 per-object photo-z error (window: object);
                                  if none, Z_PHOT itself (PZ_MATCH = 0, PZNN_IDX = -1)
 
 The selection and the photo-z use separate random streams (seed, seed + 1000), so changing the
@@ -88,14 +99,42 @@ def selection(t, xyz, cfg, rng):
     return nf, p, rng.random(len(p)) < p
 
 
+def systematic_part(cal, res, zs, z, t, cfg, k):
+    """smooth photo-z residual mu(z, mag, colour percentile at fixed z): kNN median of the
+    calibration residuals, for the calibration galaxies (excluding themselves) and the catalogue"""
+    import pandas as pd
+    zedges = np.quantile(zs, np.linspace(0, 1, 21))
+
+    def feats(zv, mag, colour):
+        zb = np.clip(np.digitize(zv, zedges) - 1, 0, 19)
+        pct = pd.Series(colour).groupby(zb).rank(pct=True).values
+        return np.c_[zv / 0.02, (mag - m0) / 0.5, pct / 0.1]
+
+    mc = cal[cfg.get("mag_col", "R_LS")].values.astype(float)
+    m0 = np.mean(mc)
+    fc = feats(zs, mc, cal[cfg.get("colour_col", "GR")].values.astype(float))
+    fm = feats(z, col(t, cfg.get("mag_cat_col", "R_MAG_APP")), col(t, cfg.get("colour_cat_col", "G_R_REST")))
+    tree = cKDTree(fc)
+    _, j = tree.query(fc, k=k + 1, workers=-1)
+    mu_cal = np.median(res[j[:, 1:]], axis=1)
+    mu = np.empty(len(z))
+    for s0 in range(0, len(z), 100000):
+        _, j = tree.query(fm[s0:s0 + 100000], k=k, workers=-1)
+        mu[s0:s0 + 100000] = np.median(res[j], axis=1)
+    print(f"photo-z systematic part (k={k}): rms {np.std(mu_cal):.4f} (calibration), {np.std(mu):.4f} (catalogue)")
+    return mu_cal, mu
+
+
 def photoz(t, cfg, rng):
-    """Z_PHOT (None for model none) and the scatter used for the consistency test"""
+    """Z_PHOT (None for model none), the scatter used for the consistency test, and the
+    per-object photo-z error Z_PHOT_ERR (None when the model has none)"""
     model = cfg.get("model", "gaussian")
     sig = float(cfg.get("sigma_match", cfg.get("sigma", 0.013)))
+    zerr = None
     if model == "none":
-        return None, sig
+        return None, sig, None
     if model == "column":
-        return col(t, "Z_PHOT"), sig
+        return col(t, "Z_PHOT"), sig, (col(t, "Z_PHOT_ERR") if "Z_PHOT_ERR" in t.column_names else None)
     z = col(t, "Z")
     if model == "gaussian":
         zp = z + float(cfg.get("sigma", 0.013)) * (1 + z) * rng.standard_normal(len(z))
@@ -111,20 +150,42 @@ def photoz(t, cfg, rng):
         nb = len(edges) - 1
         bc = np.clip(np.digitize(zs, edges) - 1, 0, nb - 1)
         bz = np.clip(np.digitize(z, edges) - 1, 0, nb - 1)
+        nm = int(cfg.get("nmag", 1))
+        if nm > 1:      # also condition on apparent magnitude
+            mc = cal[cfg.get("mag_col", "R_LS")].values.astype(float)
+            medges = np.quantile(mc, np.linspace(0, 1, nm + 1))
+            mcat = col(t, cfg.get("mag_cat_col", "R_MAG_APP"))
+            bc = bc * nm + np.clip(np.digitize(mc, medges) - 1, 0, nm - 1)
+            bz = bz * nm + np.clip(np.digitize(mcat, medges) - 1, 0, nm - 1)
+        ecol = cfg.get("zerr_col")
+        ecal = cal[ecol].values.astype(float) if ecol else None
+        nmad_tot = 1.4826 * np.median(np.abs(res - np.median(res)))   # before any split
+        ksys = int(cfg.get("systematic_k", 0))
+        mu = np.zeros_like(z)
+        if ksys > 0:
+            mu_cal, mu = systematic_part(cal, res, zs, z, t, cfg, ksys)
+            res = res - mu_cal
         zp = np.empty_like(z)
-        for b in range(nb):
+        zerr = np.empty_like(z) if ecol else None
+        for b in np.unique(bz):
             m = bz == b
-            zp[m] = z[m] + (1 + z[m]) * rng.choice(res[bc == b], m.sum())
+            pool = np.flatnonzero(bc == b)
+            if len(pool) == 0:              # empty magnitude cell: z bin only
+                pool = np.flatnonzero(bc // nm == b // nm) if nm > 1 else np.arange(len(zs))
+            j = rng.choice(pool, m.sum())
+            zp[m] = z[m] + (1 + z[m]) * (mu[m] + res[j])
+            if ecol:
+                zerr[m] = ecal[j] * (1 + z[m]) / (1 + zs[j])
         if "sigma_match" not in cfg:     # robust (NMAD) scatter of the calibration sample
-            sig = 1.4826 * np.median(np.abs(res - np.median(res)))
+            sig = nmad_tot
     elif model == "python":
         zp = np.asarray(load_func(cfg["function"])(z, t, rng), float)
     else:
         raise ValueError(f"unknown photo-z model {model}")
-    return np.clip(zp, 1e-3, None), sig
+    return np.clip(zp, 1e-3, None), sig, zerr
 
 
-def borrowing(z, zp, obs, xyz, sig, cfg):
+def borrowing(z, zp, obs, xyz, sig, cfg, zerr=None):
     """nearest observed neighbour, and the nearest one consistent with the photo-z"""
     n = len(obs)
     io = np.flatnonzero(obs)
@@ -138,6 +199,12 @@ def borrowing(z, zp, obs, xyz, sig, cfg):
         out.update(Z_PZNN=out["Z_NN"], PZNN_IDX=out["NN_IDX"], PZ_MATCH=np.ones(n, bool))
         return out
     k, theta, nsig = int(cfg.get("k", 32)), float(cfg.get("theta_arcsec", 180)), float(cfg.get("nsig", 2))
+    if cfg.get("window", "global") == "object":
+        if zerr is None:
+            raise ValueError("borrowing window: object needs a per-object photo-z error (zerr_col)")
+        tol_all = nsig * np.maximum(zerr, float(cfg.get("err_floor", 0.005)))
+    else:
+        tol_all = nsig * sig * (1 + zp)
     idx = np.full(n, -1, np.int64)
     for s0 in range(0, n, 200000):
         sl = slice(s0, min(s0 + 200000, n))
@@ -145,7 +212,7 @@ def borrowing(z, zp, obs, xyz, sig, cfg):
         ok = j < len(io)
         cand = np.where(ok, io[np.minimum(j, len(io) - 1)], -1)
         ok &= cand != np.arange(sl.start, sl.stop)[:, None]
-        tol = nsig * sig * (1 + zp[sl])
+        tol = tol_all[sl]
         ok &= np.abs(z[np.maximum(cand, 0)] - zp[sl, None]) < tol[:, None]
         first = np.argmax(ok, axis=1)
         has = ok[np.arange(len(first)), first]
@@ -159,15 +226,17 @@ def process(t, sel_cfg, pz_cfg, borrow_cfg, seed=1, verbose=True):
     """add NFIB, P_SEL, OBS, Z_PHOT, Z_NN, SEP_NN, NN_IDX, Z_PZNN, PZNN_IDX, PZ_MATCH to table t"""
     xyz = unit(col(t, "RA"), col(t, "DEC"))
     nf, p, obs = selection(t, xyz, sel_cfg, np.random.default_rng(seed))
-    zp, sig = photoz(t, pz_cfg, np.random.default_rng(seed + 1000))
+    zp, sig, zerr = photoz(t, pz_cfg, np.random.default_rng(seed + 1000))
     z = col(t, "Z")                      # NaN allowed for unobserved targets of real data
-    b = borrowing(z, zp, obs, xyz, sig, borrow_cfg)
+    b = borrowing(z, zp, obs, xyz, sig, borrow_cfg, zerr)
     cols = {"NFIB": nf.astype("int32"), "P_SEL": p.astype("float32"), "OBS": obs.astype("int8"),
             "Z_NN": b["Z_NN"].astype("float32"), "SEP_NN": b["SEP_NN"].astype("float32"),
             "NN_IDX": b["NN_IDX"].astype("int64"), "Z_PZNN": b["Z_PZNN"].astype("float32"),
             "PZNN_IDX": b["PZNN_IDX"].astype("int64"), "PZ_MATCH": b["PZ_MATCH"].astype("int8")}
     if zp is not None:
         cols["Z_PHOT"] = zp.astype("float32")
+    if zerr is not None:
+        cols["Z_PHOT_ERR"] = zerr.astype("float32")
     for name, v in cols.items():
         if name in t.column_names:
             t = t.drop([name])

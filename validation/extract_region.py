@@ -29,7 +29,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-COLS = ["RA", "DEC", "Z", "Z_COSMO", "R_MAG_ABS", "R_MAG_APP", "CEN",
+COLS = ["RA", "DEC", "Z", "Z_COSMO", "R_MAG_ABS", "R_MAG_APP", "G_R_REST", "CEN",
         "HALO_MASS", "HALO_ID", "REPLICA", "HALO_MVIR", "HALO_RVIR", "RES"]
 
 
@@ -89,6 +89,8 @@ def join_fba(t, path, k):
     f = f.take(pa.array(j))
     ng = f["N_GOODHW"].to_numpy().astype(np.float32)
     t = t.append_column("TARGETID", f["TARGETID"]).append_column("N_GOODHW", f["N_GOODHW"])
+    if "TRACER" in f.column_names:
+        t = t.append_column("TRACER", f["TRACER"])
     t = t.append_column("P_SEL", pa.array(ng / 1024))
     t = t.append_column("OBS", pa.array(fba_observed(f, k)))
     for c in f.column_names:

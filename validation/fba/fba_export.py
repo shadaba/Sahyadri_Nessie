@@ -7,10 +7,12 @@ The fibre-assigned mocks (MockFBA on the DR1 BRIGHT tiles, 1024 realisations) li
 (README.md there). CUTSKY_ROW is the 0-based row of our full cut-sky parquet, i.e. SOURCE_ROW of
 extract_region.py, which joins this file back (--fba).
 
-Output columns: CUTSKY_ROW, TARGETID, N_GOODHW, N_ASSIGN, FBA_W00..FBA_W31 (GOODHW_BITS words;
-realisation k is bit k % 32 of word k // 32: observed on good hardware = the DESI "observed" sample).
+Output columns: CUTSKY_ROW, TARGETID, TRACER (0 BGS_BRIGHT, 1 BGS_FAINT, 2 BGS_FAINT_HIP), N_GOODHW,
+N_ASSIGN, FBA_W00..FBA_W31 (GOODHW_BITS words; realisation k is bit k % 32 of word k // 32: observed on
+good hardware = the DESI "observed" sample).
 
-  python fba_export.py MOCK OUT.parquet [--tracer BGS_BRIGHT] [--ra 0 360] [--dec -90 90] [--zmax 0.6]
+  python fba_export.py MOCK OUT.parquet [--tracer BGS_BRIGHT[,BGS_FAINT,BGS_FAINT_HIP]] [--ra 0 360]
+         [--dec -90 90] [--zmax 0.6]
 """
 import argparse
 import os
@@ -40,24 +42,34 @@ def main():
     ap.add_argument("--mock-dir", default=MOCK_DIR)
     a = ap.parse_args()
     d = os.path.join(a.mock_dir, a.mock)
-    g = read_fits(f"{d}/mock_data_fa/{a.tracer}.fits", ["TARGETID", "RA", "DEC", "RSDZ", "CUTSKY_ROW"])
-    s = ((g["RA"] >= a.ra[0]) & (g["RA"] < a.ra[1]) & (g["DEC"] >= a.dec[0]) & (g["DEC"] < a.dec[1])
-         & (g["RSDZ"] < a.zmax))
-    tid, row = g["TARGETID"][s], g["CUTSKY_ROW"][s]
-    h = read_fits(f"{d}/goodhw/{a.tracer}_goodhw.fits", ["TARGETID", "GOODHW_BITS", "N_GOODHW", "N_ASSIGN"])
-    # the goodhw rows are in neither TARGETID nor mock_data_fa order: match by TARGETID
-    o = np.argsort(h["TARGETID"])
-    j = o[np.searchsorted(h["TARGETID"], tid, sorter=o)]
-    if not np.array_equal(h["TARGETID"][j], tid):
-        raise SystemExit("TARGETID match failed")
-    cols = {"CUTSKY_ROW": row.astype(np.int64), "TARGETID": tid.astype(np.int64),
-            "N_GOODHW": h["N_GOODHW"][j].astype(np.int16), "N_ASSIGN": h["N_ASSIGN"][j].astype(np.int16)}
-    bits = h["GOODHW_BITS"][j]
-    for w in range(bits.shape[1]):
-        cols[f"FBA_W{w:02d}"] = bits[:, w].astype(np.uint32)
-    t = pa.table(cols)
+    codes = {"BGS_BRIGHT": 0, "BGS_FAINT": 1, "BGS_FAINT_HIP": 2}
+    parts, n_tracer = [], 0
+    for tr in a.tracer.split(","):
+        g = read_fits(f"{d}/mock_data_fa/{tr}.fits", ["TARGETID", "RA", "DEC", "RSDZ", "CUTSKY_ROW"])
+        s = ((g["RA"] >= a.ra[0]) & (g["RA"] < a.ra[1]) & (g["DEC"] >= a.dec[0]) & (g["DEC"] < a.dec[1])
+             & (g["RSDZ"] < a.zmax))
+        n_tracer += len(s)
+        tid, row = g["TARGETID"][s], g["CUTSKY_ROW"][s]
+        del g
+        h = read_fits(f"{d}/goodhw/{tr}_goodhw.fits", ["TARGETID", "GOODHW_BITS", "N_GOODHW", "N_ASSIGN"])
+        # the goodhw rows are in neither TARGETID nor mock_data_fa order: match by TARGETID
+        o = np.argsort(h["TARGETID"])
+        j = o[np.searchsorted(h["TARGETID"], tid, sorter=o)]
+        if not np.array_equal(h["TARGETID"][j], tid):
+            raise SystemExit(f"{tr}: TARGETID match failed")
+        c = {"CUTSKY_ROW": row.astype(np.int64), "TARGETID": tid.astype(np.int64),
+             "TRACER": np.full(len(tid), codes[tr], np.int8),
+             "N_GOODHW": h["N_GOODHW"][j].astype(np.int16), "N_ASSIGN": h["N_ASSIGN"][j].astype(np.int16)}
+        bits = h["GOODHW_BITS"][j]
+        for w in range(bits.shape[1]):
+            c[f"FBA_W{w:02d}"] = bits[:, w].astype(np.uint32)
+        parts.append(pa.table(c))
+        del h, bits
+    tab = pa.concat_tables(parts)
+    cols = {"N_GOODHW": tab["N_GOODHW"].to_numpy()}
+    t = tab
     meta = {"mock": a.mock, "tracer": a.tracer, "ra": a.ra, "dec": a.dec, "zmax": a.zmax,
-            "n": int(s.sum()), "n_tracer": int(len(s)), "mean_p": float(cols["N_GOODHW"].mean() / 1024)}
+            "n": t.num_rows, "n_tracer": n_tracer, "mean_p": float(cols["N_GOODHW"].mean() / 1024)}
     import json
     pq.write_table(t.replace_schema_metadata({"fba": json.dumps(meta)}), a.out)
     print(json.dumps(meta))

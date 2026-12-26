@@ -69,7 +69,7 @@ DEFAULTS = {
 }
 
 STD = ["RA", "DEC", "Z", "R_MAG_ABS", "Z_COSMO", "TRUE_GID", "HALO_MASS", "HALO_ID", "REPLICA", "CEN",
-       "OBS", "P_SEL", "Z_PHOT", "R_MAG_APP", "SOURCE_ROW"]
+       "OBS", "P_SEL", "Z_PHOT", "Z_PHOT_ERR", "R_MAG_APP", "G_R_REST", "SOURCE_ROW"]
 
 
 def merge(a, b):

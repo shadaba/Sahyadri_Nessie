@@ -42,11 +42,13 @@ for f in glob.glob(f"{W}/regions/*_k{K}.parquet"):
     fobs[os.path.basename(f)[:-len(f"_k{K}.parquet")]] = t["OBS"].to_numpy()[z < 0.4].mean()
 d["f_obs"] = d["mock"].map(fobs)
 d.to_csv(f"{W}/summary_k{K}.csv", index=False)
-d["family"] = np.where(d["mock"].str.startswith("ab"), "abacus", "sahyadri")
+d["family"] = np.where(d["mock"].str.startswith("ab"), "abacus", "sahyadri") + \
+    d["mock"].str.extract(r"(-[a-z0-9]+)$")[0].fillna("")
 order = ["full", "obs", "obs_rt", "obsw", "obsw_rt", "hybrid", "hybrid_rt", "gaware", "gaware_rt",
          "nnz", "nnz_rt", "nnzlo", "nnzlo_rt", "nnzpz", "nnzpz_rt", "nnzpzlo", "nnzpzlo_rt", "nnzpzhi", "nnzpzhi_rt", "nnzpzhipess", "nnzpzhipess_rt", "nnzpzls", "nnzpzls_rt",
          "nnzpzhils", "nnzpzhils_rt", "nnzpzhilsn1", "nnzpzhilsn1_rt", "nnzpzhilsn3", "nnzpzhilsn3_rt",
-         "nnzpzmls", "nnzpzmls_rt"]
+         "nnzpzmls", "nnzpzmls_rt", "nnzpzhilsobj", "nnzpzhilsobj_rt", "nnzpzhilsobj15", "nnzpzhilsobj15_rt",
+         "nnzpzhilscor", "nnzpzhilscor_rt", "nnzpzhilsobjcor", "nnzpzhilsobjcor_rt"]
 cols = []
 for s in ["N5_M13", "N5_M13.5", "N3_M13"]:
     cols += [f"mlj_pur_{s}", f"mlj_comp_{s}"]
