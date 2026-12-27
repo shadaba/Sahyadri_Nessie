@@ -866,14 +866,14 @@ excluded; they are compared at fixed mass and redshift as the percentile within
         5--20\% above the true halos. Missed halos, against recovered halos weighted to the same
         mass and redshift, are 20--30\% lower below 0.2\,Mpc/h (fewer members at fixed mass), 35--50\%
         higher at 0.4--2\,Mpc/h (close neighbours) and 20--60\% lower above 10\,Mpc/h. The
-        large-scale deficit is the same in all three mocks and suggests that the poorer halos
-        at fixed mass are less biased (assembly bias); it needs jackknife errors before it is
-        quoted.
+        large-scale deficit is the same in all three mocks; it is not assembly bias but the
+        fibre-pass pattern: halos in areas of low fibre completeness are missed more often, and
+        weighting by the local completeness removes it (\S\ref{sec:weights}).
 \end{itemize}
 \textbf{Implication.} The missed halos are not a random subset: they are poorer at fixed mass,
 have fewer observed members (a fibre-assignment effect that the observed $P_\mathrm{SEL}$ of
 their targets predicts), and are more often in close pairs. A group catalogue therefore
-under-represents close halo pairs and, at fixed mass, possibly the less biased halos;
+under-represents close halo pairs and imprints the fibre-pass pattern on large scales;
 clustering measurements of the groups should be compared with mocks put through the same
 pipeline, not with the true halo catalogue.
 \begin{figure}[ht]\centering
@@ -886,6 +886,75 @@ pipeline, not with the true halo catalogue.
   \includegraphics[width=\textwidth]{figures/fba_missed_recovery.png}
   \caption{Fraction of halos recovered against the percentile of the overdensity at fixed mass
   and redshift (left) and against the observed fraction of the halo's targets (right).}\label{fig:missedrec}
+\end{figure}
+
+\subsection{Group weights: can the fibre-assigned groups reproduce the true halos?}\label{sec:weights}
+Can weights on the selected groups ($N\ge5$, ML mass $\ge10^{13}$, junk score $\ge0.4$) make
+their statistics equal to those of the true halos ($M_{200b}\ge10^{13}$, $\ge5$ member targets,
+$z<0.4$)? Every weight uses only quantities that exist in data. It is learned on one mock and
+applied unchanged to another: r4 to r3 and ab3000, and r3 to r4, all on the full DR1 footprint
+(\code{fba/fba\_weights.py}). The checks are the weighted number and $n(z)$, the weighted mean
+true mass (a lensing amplitude), and the centre--galaxy $w_p$ of \S\ref{sec:missed}. That $w_p$
+uses 40 jackknife regions and errors on the ratio to the true halos: 1--2\% below 3\,Mpc/h, 2--6\%
+above.
+\begin{itemize}
+  \item \textbf{Features.} Two sets. \emph{Aperture} features exist at any position, a halo or a
+        group centre, and come from the observed galaxies weighted by $1/P_\mathrm{SEL}$: counts
+        and luminosity within $r_p<0.3$ and 1\,Mpc/h, overdensity at 2, 5 and 10\,Mpc/h. The
+        \emph{local fibre completeness} comes from all targets, which are known without
+        redshifts: the observed fraction and the mean $P_\mathrm{SEL}$ within $r_p<0.5$\,Mpc/h,
+        $0.5^\circ$ and $1.5^\circ$. \emph{Group} features are the catalogue columns.
+  \item \textbf{Schemes.}
+        \begin{itemize}
+          \item $n(z)$: $N_T(z)/N_\mathrm{sel}(z)$.
+          \item Density ratio: the odds of a classifier separating true halos from selected
+                groups in the aperture and completeness features.
+          \item Purity $\times$ completeness (pc): $P(\mathrm{pure}\,|\,$group, aperture
+                features$)$ from a classifier, times the odds of a classifier separating true
+                halos from pure selected groups.
+          \item Two oracles, which are not usable on data: only the pure groups, weighted to
+                the true $N(M_\mathrm{true},z)$, with and without cells in the local completeness.
+        \end{itemize}
+  \item \textbf{Counts.} The unweighted groups are 0.88--0.94 of the true halos, and 0.75 at
+        $z<0.04$. pc gives 0.93--1.02, flat in $z$ to 5\% up to $z=0.3$
+        (Fig.~\ref{fig:weights}). The predicted purity sums to within 3\% of the true number of
+        pure groups. The weighted mean true mass is within 0.01\,dex of the true halos' for r3
+        and ab3000. Trained on r3 and applied to r4 it is 0.11\,dex high (unweighted:
+        $+0.07$): the mass mix follows the training mock's galaxy--halo connection.
+  \item \textbf{$w_p$} (selected / true, mean of the three test mocks):
+        \begin{itemize}
+          \item Unweighted: 1.06, 1.15 and 1.13 at $r_p<0.3$, 0.3--3 and $>3$\,Mpc/h.
+          \item $n(z)$ weights and the density ratio: almost no change.
+          \item pc: 1.03, 1.04 and 1.07; the mock-to-mock range is $\pm0.04$.
+          \item pc without the completeness features: 1.08, 1.08 and 1.09.
+          \item Weights in cells of the ML mass in place of the classifiers: 1.15 below
+                0.3\,Mpc/h, because the 0.35\,dex mass scatter puts low-mass groups in the
+                high-weight cells.
+        \end{itemize}
+  \item \textbf{Oracle.} Exact purity and true mass give 1.05, 0.97 and 1.08; adding the local
+        completeness cells gives 1.04, 0.96 and 0.99. So three effects remain once the mass and
+        purity are right:
+        \begin{itemize}
+          \item Above 3\,Mpc/h, the fibre-pass pattern. Recovery follows the local completeness,
+                and the completeness weight removes this effect.
+          \item At 0.3--3\,Mpc/h, a 3--6\% deficit. Halos in close pairs are merged into one group
+                (\S\ref{sec:missed}). This is lost pair information: no weight on single groups
+                restores it, just as fibre collisions need pair weights.
+          \item Below 0.3\,Mpc/h, a 3--7\% excess from the group centre, which sits on a galaxy.
+        \end{itemize}
+\end{itemize}
+\textbf{Answer.} Partly. Per-group weights (pc) bring the counts to a few per cent and $w_p$
+from 6--15\% to 3--7\% high. Even perfect knowledge of purity and mass leaves a 3--7\% shape
+(merged pairs, centring). That residual can be handled in two ways. One is a mock-calibrated
+correction $w_p^T/w_p^\mathrm{pc}(r_p)$ with its $\pm4\%$ mock-to-mock range as a systematic.
+The other, and the safer one, is to forward-model: run the mocks through the same pipeline and
+compare like with like. The local-completeness term should be part of any data weight: without
+it the groups carry the tiling pattern on large scales.
+\begin{figure}[ht]\centering
+  \includegraphics[width=\textwidth]{figures/fba_weights.png}
+  \caption{Left: $w_p$ of the weighted selected groups over that of the true halos; mean of three
+  test mocks (weights learned on another mock), band: range; grey: jackknife error of pc. Right:
+  weighted $N(z)$ over the true $N(z)$.}\label{fig:weights}
 \end{figure}
 
 \subsection{Recommended set-up for DESI BGS data}\label{sec:recommend}
@@ -912,6 +981,9 @@ From the fibre-assignment tests (\S\ref{sec:fba}, \S\ref{sec:missed}).
         (Sahyadri) and 0.815 / 0.779 (AbacusSummit); 0.85 / 0.76--0.78 at $M\ge10^{13.5}$. The box
         with the full data recipe ($n(z)$ from the catalogue) gives 0.82 / 0.76. ML mass scatter
         0.35--0.38\,dex, bias $-0.10$\,dex. Without fibre assignment: 0.92 / 0.90.
+  \item \textbf{Group weights} for statistics of the group sample: the purity $\times$
+        completeness weight with the local fibre completeness (\S\ref{sec:weights}); it gets $w_p$
+        to 3--7\% of the true halos. Compare with mocks through the same pipeline for anything finer.
   \item \textbf{Not needed}: PIP features, a per-object photo-z window, corrections for 2--6\%
         redshift failures.
 \end{enumerate}
@@ -1812,6 +1884,9 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
         \S\ref{sec:recommend}, missed halos in \S\ref{sec:missed});
         Faint targets cost 0.025 (0.78 / 0.76 on the full footprint); the junk cut is at its optimum,
         PIP features add nothing and 2--6\% redshift failures cost at most 0.005.
+        Group weights with the local fibre completeness bring the group $w_p$ to 3--7\% of the
+        true halos (\S\ref{sec:weights}). Next: a pair weight for merged close pairs, and the
+        mock-calibrated $w_p$ correction with more training mocks.
 \end{enumerate}
 
 \end{document}
