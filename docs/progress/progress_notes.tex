@@ -740,6 +740,7 @@ BRIGHT + Faint (test box), correlated & 0.782 / 0.744 & 0.777 / 0.742\\
 full DR1 footprint (BRIGHT), correlated & \textbf{0.809 / 0.791} & 0.795 / 0.789\\
 \quad without fibre assignment & 0.924 / 0.897 & 0.906 / 0.911\\
 \quad observed only & 0.884 / 0.262 & 0.871 / 0.274\\
+\quad + magnitudes at the borrowed redshift & \textbf{0.822 / 0.769} & 0.815 / 0.779\\
 full DR1 footprint, BRIGHT + Faint, correlated & 0.784 / 0.764 & 0.773 / 0.757\\
 \quad without fibre assignment & 0.916 / 0.908 & 0.900 / 0.918\\\midrule
 test box, correlated, + PIP features & 0.809 / 0.775 & 0.797 / 0.772\\
@@ -907,10 +908,10 @@ From the fibre-assignment tests (\S\ref{sec:fba}, \S\ref{sec:missed}).
         systematic (0.07--0.1\,dex in mass, \S\ref{sec:abacus}).
   \item \textbf{Selection}: $N\ge5$, ML mass $\ge10^{13}$, junk score $\ge0.4$ (0.5 for purity:
         about $+0.02$ purity, $-0.02$ completeness).
-  \item \textbf{Expected performance} (box, data recipe): 0.82 / 0.76 (Sahyadri) and
-        0.81 / 0.77 (AbacusSummit) at $N\ge5$, $M\ge10^{13}$; the full footprint adds about
-        0.015 in completeness. ML mass scatter 0.37--0.38\,dex, bias $-0.11$ to $-0.13$\,dex.
-        Without fibre assignment: 0.92 / 0.90.
+  \item \textbf{Expected performance} at $N\ge5$, $M\ge10^{13}$, full DR1 footprint: 0.822 / 0.769
+        (Sahyadri) and 0.815 / 0.779 (AbacusSummit); 0.85 / 0.76--0.78 at $M\ge10^{13.5}$. The box
+        with the full data recipe ($n(z)$ from the catalogue) gives 0.82 / 0.76. ML mass scatter
+        0.35--0.38\,dex, bias $-0.10$\,dex. Without fibre assignment: 0.92 / 0.90.
   \item \textbf{Not needed}: PIP features, a per-object photo-z window, corrections for 2--6\%
         redshift failures.
 \end{enumerate}
@@ -944,7 +945,7 @@ From the fibre-assignment tests (\S\ref{sec:fba}, \S\ref{sec:missed}).
 \begin{itemize}
   \item Fibre assignment: with the real DESI DR1 BRIGHT assignment (55\% observed,
         \S\ref{sec:fba}) the best set-up (photo-z-guided borrowing, llunobs 1, retrained) gives
-        0.84 / 0.79 with the fiducial photo-z, and about 0.82 / 0.76 with the real Legacy Surveys
+        0.84 / 0.79 with the fiducial photo-z, and 0.82 / 0.77 with the real Legacy Surveys
         DR9 photo-z errors (correlated) and magnitudes at the borrowed redshift, against
         0.92 / 0.90 without fibre assignment (\S\ref{sec:recommend}). The missed halos are poorer,
         less observed and more often in close pairs (\S\ref{sec:missed}).
@@ -1807,7 +1808,7 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
         (\S\ref{sec:collisions}) and the real DESI DR1 BRIGHT fibre assignment (\S\ref{sec:fba}).
         Group-aware attaching does not help; photo-z-guided borrowing with all targets does.
         With the real LS DR9 photo-z errors (correlated) on the full DR1 footprint: 0.81 / 0.79
-        (about 0.82 / 0.76 with magnitudes at the borrowed redshift; recommended set-up for data in
+        (0.82 / 0.77 with magnitudes at the borrowed redshift; recommended set-up for data in
         \S\ref{sec:recommend}, missed halos in \S\ref{sec:missed});
         Faint targets cost 0.025 (0.78 / 0.76 on the full footprint); the junk cut is at its optimum,
         PIP features add nothing and 2--6\% redshift failures cost at most 0.005.
