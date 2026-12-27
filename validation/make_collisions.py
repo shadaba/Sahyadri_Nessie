@@ -125,6 +125,17 @@ def systematic_part(cal, res, zs, z, t, cfg, k):
     return mu_cal, mu
 
 
+def calibration_nmad(cfg):
+    """NMAD of (z_phot - z_spec) / (1 + z_spec) of an empirical calibration file: the match window
+    sigma that the empirical model uses for the mocks"""
+    import pandas as pd
+    f = cfg["file"]
+    cal = pd.read_parquet(f) if f.endswith(".parquet") else pd.read_csv(f)
+    zs = cal[cfg.get("zspec_col", "z_spec")].values.astype(float)
+    res = (cal[cfg.get("zphot_col", "z_phot")].values - zs) / (1 + zs)
+    return float(1.4826 * np.median(np.abs(res - np.median(res))))
+
+
 def photoz(t, cfg, rng):
     """Z_PHOT (None for model none), the scatter used for the consistency test, and the
     per-object photo-z error Z_PHOT_ERR (None when the model has none)"""

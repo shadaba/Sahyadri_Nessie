@@ -54,7 +54,7 @@ gets a copy of the full configuration with defaults filled in (`config_used.yaml
 |---|---|
 | `mock_complete.yaml` | Mock with every redshift; scored against its halos. |
 | `mock_collisions_photoz.yaml` | Mock with simulated fibre collisions and photo-z; all model options shown. |
-| `data_desi_bgs.yaml` | Real data with `OBS`, `P_SEL` and `Z_PHOT` columns; mocks used for training. |
+| `data_desi_bgs.yaml` | DESI DR1 BGS BRIGHT: the recommended set-up of the notes (fibre-assigned training mocks, LS DR9 photo-z model, `llunobs: 1`, `magz: true`). |
 | `custom_models.py` | Example user functions for the selection and photo-z models. |
 
 Copy one and edit the paths. Any key you leave out takes the default (the adopted "setting D" of
@@ -73,6 +73,7 @@ The pipeline accepts parquet, csv or fits. Map your column names in `columns:` u
 | `OBS` | data with incompleteness | 1 if the target has a spectroscopic redshift |
 | `P_SEL` | data with incompleteness | probability that this target gets a redshift, from the targeting team |
 | `Z_PHOT` | optional | photometric redshift |
+| `Z_MAG` | data with `grouping.magz` | redshift at which `R_MAG_ABS` was computed (e.g. the photo-z for unobserved targets); `magz: true` moves the magnitude of every unobserved target to the redshift the grouping uses |
 | `TRUE_GID` or `HALO_ID` (+`REPLICA`), `HALO_MASS` | mocks | true halo of each galaxy, M200b in Msun/h. These turn on the scoring. |
 | `Z_COSMO`, `CEN` | optional, mocks | cosmological redshift; central flag (diagnostics only) |
 | anything in `keep_columns` | optional | carried to the outputs (e.g. `TARGETID`) |

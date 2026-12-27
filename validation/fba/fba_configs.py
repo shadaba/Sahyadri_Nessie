@@ -35,6 +35,10 @@ Runs, per mock m and realisation K (workdir W/runs/<m>_k<K>_<variant>):
   nnzpzhilscorzf(5)   nnzpzhilscor with redshift failures: an observed target fails with probability
                       rising linearly in r from 0.5 % (r = 16) to 3 % (r = 19.5; mean ~2 %), or
                       x2.5 (mean ~5 %, zf5); a failure becomes unobserved and keeps its photo-z
+  nnzpzhilscormz      nnzpzhilscor with the absolute magnitude of an unobserved target taken at its
+                      borrowed redshift (grouping.magz), as it must be for data
+  nnzpzhilscormzsn    ... and the n(z) built from the catalogue itself (observed galaxies weighted
+                      1 / P_SEL over the effective area AREA_EFF), as for data: the data recipe
 These use the complete-mock models at r < 19.5 (bgs/r19.5/train/T_*; step 2, no retraining).
   *_rt      the same with mass calibration and ML retrained on a fibre-assigned mock (step 3):
             T_fba_<tr>_<variant> trained on mock tr (realisation K), scored on its held-out partner.
@@ -77,11 +81,14 @@ VARIANTS = {"full": {"sample": "parent"},
             "nnzpzhilsobjcor": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
             "nnzpzhilscorpip": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
             "nnzpzhilscorzf": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
-            "nnzpzhilscorzf5": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0}}
+            "nnzpzhilscorzf5": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0},
+            "nnzpzhilscormz": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0, "magz": True},
+            "nnzpzhilscormzsn": {"sample": "nnz", "zfill": "Z_PZNN", "llunobs": 1.0, "magz": True}}
 NSIG = {"nnzpzhilsn1": 1.0, "nnzpzhilsn3": 3.0,       # photo-z match window (default 2 sigma_match)
         "nnzpzhilsobj15": 1.5}
 RETRAIN = ["obs", "nnz", "hybrid", "nnzpz", "obsw", "gaware", "nnzlo", "nnzpzlo", "nnzpzhi", "nnzpzhipess", "nnzpzls", "nnzpzhils", "nnzpzhilsn1", "nnzpzhilsn3", "nnzpzmls", "nnzpzhilsobj", "nnzpzhilsobj15", "nnzpzhilscor", "nnzpzhilsobjcor",
-           "nnzpzhilscorpip", "nnzpzhilscorzf", "nnzpzhilscorzf5"]
+           "nnzpzhilscorpip", "nnzpzhilscorzf", "nnzpzhilscorzf5", "nnzpzhilscormz",
+           "nnzpzhilscormzsn"]
 PHOTOZ = {"model": "gaussian", "sigma": 0.013, "f_cat": 0.02, "catmax": 0.5}   # nnzpz* only
 PHOTOZ_PESS = {"model": "gaussian", "sigma": 0.025, "f_cat": 0.05, "catmax": 0.5}   # *pess
 # *ls: real Legacy Surveys DR9 (9.1) photo-z residuals of GAMA galaxies outside the photo-z training set,
@@ -105,9 +112,15 @@ def nz(m):
     return f"{W}/nz/{m}_nz.csv" if m == "ab3002" else f"{B}/mocks/{m}_nz.csv"
 
 
+AREA_EFF = 0.95 * AREA   # the part of the box inside the DR1 footprint
+
+
 def cat(m, variant):
     c = {"file": f"{W}/regions/{m}{TAG}_k{K}.parquet", "nz": nz(m), "area_deg2": AREA,
          "keep_columns": ["TARGETID"] + ([f"FBA_W{i:02d}" for i in range(32)] if variant.endswith("pip") else [])}
+    if variant.endswith("sn"):      # n(z) from the catalogue (pipeline.prepare), as for data
+        c["nz"] = None
+        c["area_deg2"] = AREA_EFF
     if variant == "full":           # hide the fibre assignment: every target keeps its redshift
         c["incompleteness"] = "none"
         c["columns"] = {"OBS_FBA": "OBS", "P_SEL_FBA": "P_SEL"}

@@ -49,7 +49,8 @@ order = ["full", "obs", "obs_rt", "obsw", "obsw_rt", "hybrid", "hybrid_rt", "gaw
          "nnzpzhils", "nnzpzhils_rt", "nnzpzhilsn1", "nnzpzhilsn1_rt", "nnzpzhilsn3", "nnzpzhilsn3_rt",
          "nnzpzmls", "nnzpzmls_rt", "nnzpzhilsobj", "nnzpzhilsobj_rt", "nnzpzhilsobj15", "nnzpzhilsobj15_rt",
          "nnzpzhilscor", "nnzpzhilscor_rt", "nnzpzhilsobjcor", "nnzpzhilsobjcor_rt",
-         "nnzpzhilscorpip_rt", "nnzpzhilscorzf_rt", "nnzpzhilscorzf5_rt"]
+         "nnzpzhilscorpip_rt", "nnzpzhilscorzf_rt", "nnzpzhilscorzf5_rt",
+         "nnzpzhilscormz_rt", "nnzpzhilscormzsn_rt"]
 cols = []
 for s in ["N5_M13", "N5_M13.5", "N3_M13"]:
     cols += [f"mlj_pur_{s}", f"mlj_comp_{s}"]

@@ -54,6 +54,7 @@ DEFAULTS = {
         "sample": "nnz", "zfill": "Z_PZNN", "b0": 0.04, "r0": 35, "nu": 0.3, "dens": [4, 15],
         "eta": 0.2, "refine": [0.6, 2.5], "refine_minlogm": 13, "llunobs": 0.5, "llnomatch": 1,
         "comp": "none", "weights": 0, "attach": 0, "attach_r": 1, "attach_min": 0.3, "zeval": 0.2,
+        "magz": False,   # True: absolute magnitude of an unobserved target at the redshift used
     },
     "mass": {"coef": "calibrate", "start": os.path.join(HERE, "models", "mass_calib_sahyadri_r3.json")},
     "ml": {"model": "train", "cut": 0.4, "nmin": 5, "logm": 13.0},
@@ -69,7 +70,41 @@ DEFAULTS = {
 }
 
 STD = ["RA", "DEC", "Z", "R_MAG_ABS", "Z_COSMO", "TRUE_GID", "HALO_MASS", "HALO_ID", "REPLICA", "CEN",
-       "OBS", "P_SEL", "Z_PHOT", "Z_PHOT_ERR", "R_MAG_APP", "G_R_REST", "SOURCE_ROW"]
+       "OBS", "P_SEL", "Z_PHOT", "Z_PHOT_ERR", "R_MAG_APP", "G_R_REST", "SOURCE_ROW", "Z_MAG"]
+
+
+def lum_dist(z, om):
+    """luminosity distance in Mpc/h, flat LCDM"""
+    zg = np.linspace(0, 1.0, 4001)
+    e = 1 / np.sqrt(om * (1 + zg) ** 3 + 1 - om)
+    chi = np.concatenate([[0], np.cumsum(0.5 * (e[1:] + e[:-1]) * np.diff(zg))]) * 2997.92458
+    return (1 + z) * np.interp(z, zg, chi)
+
+
+def magnitude_at_zused(t, cfg, name):
+    """grouping.magz: R_MAG_ABS of unobserved targets moved from the redshift it was computed at
+    (Z_MAG, default Z: the true redshift in mocks) to the redshift the grouping uses (zfill), by the
+    change of distance modulus (k-correction difference neglected). The input is kept as
+    R_MAG_ABS_IN."""
+    g = cfg["grouping"]
+    if not g.get("magz") or g["sample"] in ("parent", "obs") or "OBS" not in t.column_names:
+        return t
+    obs = t["OBS"].to_numpy().astype(bool)
+    zmag = t["Z_MAG" if "Z_MAG" in t.column_names else "Z"].to_numpy(zero_copy_only=False).astype(float)
+    zuse = t[g["zfill"]].to_numpy(zero_copy_only=False).astype(float)
+    m = t["R_MAG_ABS"].to_numpy(zero_copy_only=False).astype(float)
+    u = ~obs
+    if not np.all(np.isfinite(zmag[u])):
+        sys.exit(f"{name}: grouping.magz needs the redshift R_MAG_ABS was computed at for every "
+                 f"unobserved target (column Z_MAG, e.g. the photo-z)")
+    om = cfg["cosmology"]["omega_m"]
+    new = m.copy()
+    zu = np.clip(zuse[u], 1e-4, None)
+    new[u] = m[u] + 5 * np.log10(lum_dist(np.clip(zmag[u], 1e-4, None), om) / lum_dist(zu, om))
+    print(f"{name}: magz: {u.sum()} unobserved targets, |dM| median {np.median(np.abs(new[u] - m[u])):.3f}, "
+          f"90% {np.percentile(np.abs(new[u] - m[u]), 90):.3f} mag")
+    t = t.append_column("R_MAG_ABS_IN", pa.array(m.astype("float32")))
+    return t.set_column(t.column_names.index("R_MAG_ABS"), "R_MAG_ABS", pa.array(new.astype("float32")))
 
 
 def merge(a, b):
@@ -157,10 +192,15 @@ def prepare(name, c, cfg, seed, dry):
         if mode == "columns":
             sel["model"] = "columns"
             if "Z_PHOT" in t.column_names and pz.get("model") != "none":
+                if pz.get("model") == "empirical" and "sigma_match" not in pz:
+                    # the same match window as the training mocks: NMAD of the calibration sample
+                    pz["sigma_match"] = make_collisions.calibration_nmad(pz)
+                    print(f"{name}: photo-z match window sigma = {pz['sigma_match']:.4f} (calibration NMAD)")
                 pz["model"] = "column"
         print(f"{name}: incompleteness {mode} (selection {sel['model']}, photo-z {pz.get('model')})")
         t = make_collisions.process(t, sel, pz, inc["borrowing"], seed=seed,
                                     zfail=inc.get("zfail"))
+        t = magnitude_at_zused(t, cfg, name)
 
     area = c.get("area_deg2")
     if area is None:

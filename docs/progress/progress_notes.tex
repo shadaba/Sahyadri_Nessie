@@ -585,19 +585,8 @@ photo-z-guided, llnomatch=0.3              & 0.900 / 0.859 & 0.865 / 0.774 & 0.8
         collisions) is set by the fibre assignment itself.
 \end{itemize}
 
-\paragraph{Recommended set-up for a survey with known selection probabilities.}
-\begin{enumerate}
-  \item Keep every target. Give an unobserved one the redshift of its nearest observed neighbour
-        that is consistent with its photo-z (else the photo-z) and run the same FoF (setting D,
-        llunobs=0.5).
-  \item Apply the survey's selection to the training mocks (one realisation each, with
-        \code{P\_SEL}). Calibrate the group mass and train the ML step there, with
-        incompleteness features: $\bar p$, $\sum1/p$, weighted luminosity, the fraction of
-        borrowed redshifts and of photo-z-only members. The mocks need a realistic photo-z error
-        model too.
-  \item Use the selection probabilities as features and for the mock calibration, not as
-        $1/p$ weights in the mass proxy.
-\end{enumerate}
+\paragraph{Recommended set-up.} Superseded by the DESI DR1 fibre-assignment tests: see
+\S\ref{sec:recommend}.
 
 \subsection{DESI DR1 fibre assignment on the group-finder mocks}\label{sec:fba}
 The fibre-collision model above is now replaced by the real DESI DR1 BRIGHT fibre assignment.
@@ -754,6 +743,8 @@ full DR1 footprint (BRIGHT), correlated & \textbf{0.809 / 0.791} & 0.795 / 0.789
 full DR1 footprint, BRIGHT + Faint, correlated & 0.784 / 0.764 & 0.773 / 0.757\\
 \quad without fibre assignment & 0.916 / 0.908 & 0.900 / 0.918\\\midrule
 test box, correlated, + PIP features & 0.809 / 0.775 & 0.797 / 0.772\\
+\quad + magnitudes at the borrowed redshift & 0.824 / 0.752 & 0.820 / 0.763\\
+\quad + magnitudes, $n(z)$ from the catalogue (data recipe) & 0.821 / 0.759 & 0.809 / 0.767\\
 \quad + redshift failures (2.4\% of observed) & 0.808 / 0.773 & 0.796 / 0.765\\
 \quad + redshift failures (5.9\% of observed) & 0.802 / 0.770 & 0.789 / 0.765\\\bottomrule
 \end{tabular}\end{center}
@@ -794,6 +785,19 @@ test box, correlated, + PIP features & 0.809 / 0.775 & 0.797 / 0.772\\
         ($r=19.5$), or 2.5 times that; the failure becomes an unobserved target with its photo-z.
         2.4\% (5.9\%) of observed targets fail and the scores drop by 0.002 (0.005). The
         model is an assumption, not a fit to DESI.
+  \item \textbf{Magnitudes of unobserved targets} (\code{grouping.magz}). Until now an unobserved
+        mock target kept its true absolute magnitude, which data cannot have. With \code{magz} the
+        magnitude moves from the redshift it was computed at (\code{Z\_MAG}: the true redshift in
+        the mocks, e.g.\ the photo-z in data) to the borrowed redshift, by the change of distance
+        modulus (median shift 0.18\,mag, 10\% beyond 0.75\,mag). Purity rises by 0.02 and
+        completeness falls by 0.02 (Sahyadri 0.824 / 0.752); the harmonic mean is unchanged.
+        The earlier completeness was slightly optimistic.
+  \item \textbf{$n(z)$ from the catalogue}, as data must do (observed galaxies weighted by
+        $1/P_\mathrm{SEL}$ over the effective area): 0.821 / 0.759 against 0.824 / 0.752 with the
+        full-sky $n(z)$. The data path works.
+  \item \textbf{Match window for data.} With \code{Z\_PHOT} read from a column, the window is now
+        the NMAD of the same calibration file the training mocks use (0.0174), not the default
+        0.013 (\code{pipeline.prepare}).
   \item \textbf{Mass}: retrained ML scatter is 0.34--0.36\,dex (0.27--0.29 without fibre assignment),
         with bias $-0.06$ to $-0.10$\,dex.
   \item \textbf{Realisations} (k = 0--4, models from k = 0; Table below). The scores barely change
@@ -831,13 +835,119 @@ photo-z-guided, llunobs 0.5, retrained: purity & $0.861\pm0.005/0.009$ & $0.856\
   \item A photo-z calibration sample fainter than GAMA ($r>19.8$) for the Faint targets.
 \end{itemize}
 
+\subsection{Which groups are missed}\label{sec:missed}
+\code{validation/fba/fba\_missed.py} on three full-footprint runs (r3, r4 NFW, ab3000; realistic
+set-up, about 41\,000 halos each with $M\ge10^{13}$, $\ge5$ member targets, $z<0.4$; 79\%
+recovered, as the population completeness). Overdensities $\delta_R$ count all targets at their
+true redshift-space $z$ in cylinders of radius $R$ and $\pm1000$\,km/s, the halo's own members
+excluded; they are compared at fixed mass and redshift as the percentile within
+($\Delta\log M=0.25$, $\Delta z=0.04$) cells.
+\begin{itemize}
+  \item \textbf{Failure modes} (fraction of all halos): the best group has $<3$ members 6--7\%,
+        the best group is dominated by other galaxies 3--5\%, merged into a neighbour's group 3\%,
+        junk-rejected 3\%, ML mass below $10^{12.5}$ 2\%, no group at all 1\%.
+  \item \textbf{The fibre assignment decides most of it.} Missed halos have a median of 2 observed
+        members against 4 (observed fraction 0.33 against 0.47). Recovery rises from 0.69 for halos
+        with $\le30\%$ of their targets observed to 0.89 at 60--75\%; it is 0.86 when the central
+        galaxy is observed and 0.76 when not. Recovery also rises with mass (0.70 at
+        $10^{13}$--$10^{13.25}$, 0.84 above $10^{14}$) and is flat in redshift.
+  \item \textbf{Dense environments.} At fixed mass and redshift, recovery is 0.81--0.82 in the
+        lower three quartiles of $\delta_2$ and 0.73 in the top quartile (0.75 for $\delta_5$,
+        0.76 for $\delta_{10}$). Merged and contaminated halos sit at the 75th--84th percentile of
+        $\delta_2$; the other failure modes are at typical density. Halos with a close
+        neighbour lose members to it or absorb its galaxies.
+  \item \textbf{Clustering} (Fig.~\ref{fig:missedwp}; centre--galaxy cross-correlation with all
+        targets, Davis--Peebles with centre randoms). Pure selected groups trace the true halos
+        to 3\% at $0.3<r_p<5$\,Mpc/h; they are 10--20\% higher below 0.15\,Mpc/h (the group centre
+        sits on a galaxy) and above 10\,Mpc/h (the selection favours the more massive, more
+        biased halos). Junk groups have no core (0.6 at 0.06\,Mpc/h) and a 1.3--2.9$\times$ excess
+        at 0.5--3\,Mpc/h: they are pieces next to real groups. All selected groups together are
+        5--20\% above the true halos. Missed halos, against recovered halos weighted to the same
+        mass and redshift, are 20--30\% lower below 0.2\,Mpc/h (fewer members at fixed mass), 35--50\%
+        higher at 0.4--2\,Mpc/h (close neighbours) and 20--60\% lower above 10\,Mpc/h. The
+        large-scale deficit is the same in all three mocks and suggests that the poorer halos
+        at fixed mass are less biased (assembly bias); it needs jackknife errors before it is
+        quoted.
+\end{itemize}
+\textbf{Implication.} The missed halos are not a random subset: they are poorer at fixed mass,
+have fewer observed members (a fibre-assignment effect that the observed $P_\mathrm{SEL}$ of
+their targets predicts), and are more often in close pairs. A group catalogue therefore
+under-represents close halo pairs and, at fixed mass, possibly the less biased halos;
+clustering measurements of the groups should be compared with mocks put through the same
+pipeline, not with the true halo catalogue.
+\begin{figure}[ht]\centering
+  \includegraphics[width=\textwidth]{figures/fba_missed_wp.png}
+  \caption{Centre--galaxy cross-correlation $w_p$ on the full DR1 footprint (mean of r3, r4 NFW
+  and ab3000; bands: range). Right: ratios of selected / true halos, pure and junk selected groups
+  / true halos, and missed / recovered halos at the same mass and redshift.}\label{fig:missedwp}
+\end{figure}
+\begin{figure}[ht]\centering
+  \includegraphics[width=\textwidth]{figures/fba_missed_recovery.png}
+  \caption{Fraction of halos recovered against the percentile of the overdensity at fixed mass
+  and redshift (left) and against the observed fraction of the halo's targets (right).}\label{fig:missedrec}
+\end{figure}
+
+\subsection{Recommended set-up for DESI BGS data}\label{sec:recommend}
+From the fibre-assignment tests (\S\ref{sec:fba}, \S\ref{sec:missed}).
+\begin{enumerate}
+  \item \textbf{Sample}: every BGS BRIGHT target of the footprint ($r<19.5$), observed or not,
+        including the targets whose redshift failed. Leave the Faint targets out of the group
+        finding (they cost 0.025 in purity and completeness, and the photo-z calibration ends
+        at $r\approx19.8$); they can be attached to the BRIGHT groups afterwards.
+  \item \textbf{Unobserved targets}: each takes the redshift of the nearest observed target within
+        3\,arcmin that agrees with its LS DR9 photo-z within a global $2\sigma$ window
+        ($\sigma=$ NMAD 0.0174), else keeps its photo-z (\code{sample: nnz},
+        \code{zfill: Z\_PZNN}). They link like observed targets (\code{llunobs: 1}), and their
+        absolute magnitude is taken at the borrowed redshift (\code{magz: true}). A per-object
+        window does not help.
+  \item \textbf{Training}: the fibre-assigned mocks, full DR1 footprint, one realisation,
+        BRIGHT; the LS DR9 photo-z error model with the correlated part (\code{systematic\_k:
+        200}); the E3 mass recalibrated and the ML mass and junk classifier retrained on them.
+        Train on a Sahyadri mock; repeat with an AbacusSummit mock as the galaxy--halo
+        systematic (0.07--0.1\,dex in mass, \S\ref{sec:abacus}).
+  \item \textbf{Selection}: $N\ge5$, ML mass $\ge10^{13}$, junk score $\ge0.4$ (0.5 for purity:
+        about $+0.02$ purity, $-0.02$ completeness).
+  \item \textbf{Expected performance} (box, data recipe): 0.82 / 0.76 (Sahyadri) and
+        0.81 / 0.77 (AbacusSummit) at $N\ge5$, $M\ge10^{13}$; the full footprint adds about
+        0.015 in completeness. ML mass scatter 0.37--0.38\,dex, bias $-0.11$ to $-0.13$\,dex.
+        Without fibre assignment: 0.92 / 0.90.
+  \item \textbf{Not needed}: PIP features, a per-object photo-z window, corrections for 2--6\%
+        redshift failures.
+\end{enumerate}
+
+\paragraph{How to run it on DR1.}
+\begin{enumerate}
+  \item \textbf{Target file} (one row per BGS BRIGHT target of the footprint, e.g.\ from the LSS
+        ``full'' catalogue that keeps unobserved targets): \code{RA}, \code{DEC};
+        \code{OBS} = 1 for a good redshift (fibre on good hardware and a successful redshift);
+        \code{Z} where \code{OBS} = 1; \code{P\_SEL}, the probability of being observed from the
+        fibre-assignment realisations (\code{PROB\_OBS}, or the popcount of the bitweights over the
+        number of realisations); \code{Z\_PHOT}, the LS DR9 9.1 \code{Z\_PHOT\_MEDIAN};
+        \code{R\_MAG\_ABS}, the k+e corrected $M_r$ at \code{Z} for observed targets and at
+        \code{Z\_PHOT} for the rest, with that redshift in \code{Z\_MAG}; \code{TARGETID}.
+  \item \textbf{Effective area} of the footprint from the DESI randoms (\code{area\_deg2}); the
+        $n(z)$ is then built from the catalogue.
+  \item \textbf{Training mocks}: \code{fba/fba\_export.py} on leap for the full footprint, then
+        \code{extract\_region.py --fba} (already done: \path{/user/shadab/gama_groups/fba/regions/<m>-full_k0.parquet}).
+  \item \textbf{Config}: \path{validation/configs/data_desi_bgs.yaml} carries all of the above;
+        set the paths, the column names and the area, then
+        \path{python validation/pipeline.py validation/configs/data_desi_bgs.yaml}. It
+        calibrates the mass and trains the ML step on the first training mock, groups the
+        data and writes the group and member catalogues (format 1.0, \S\ref{sec:catalogue}).
+  \item \textbf{Check} before using the groups: the distributions of $f_\mathrm{unobs}$,
+        $f_\mathrm{pzonly}$ and $\bar p$ of the data groups against the training mock's, and the
+        group multiplicity function; a mismatch means the mock selection or photo-z model does
+        not match the data.
+\end{enumerate}
+
 \subsection{Open issues}
 \begin{itemize}
   \item Fibre assignment: with the real DESI DR1 BRIGHT assignment (55\% observed,
         \S\ref{sec:fba}) the best set-up (photo-z-guided borrowing, llunobs 1, retrained) gives
-        0.84 / 0.79 with the fiducial photo-z, and 0.81 / 0.79 on the full DR1 footprint with the
-        real Legacy Surveys DR9 photo-z errors (correlated), against 0.92 / 0.90 without fibre
-        assignment.
+        0.84 / 0.79 with the fiducial photo-z, and about 0.82 / 0.76 with the real Legacy Surveys
+        DR9 photo-z errors (correlated) and magnitudes at the borrowed redshift, against
+        0.92 / 0.90 without fibre assignment (\S\ref{sec:recommend}). The missed halos are poorer,
+        less observed and more often in close pairs (\S\ref{sec:missed}).
   \item The mass scale depends on the galaxy--halo connection: about 0.07--0.1\,dex between
         Sahyadri and AbacusSummit (\S\ref{sec:abacus}). Training on a mix of HOD models, or
         fitting a mass-scale nuisance parameter, would make the selection more robust.
@@ -1696,7 +1806,9 @@ New \code{run\_nessie.R} options: \code{llclip=}, \code{masscoef=}, \code{refine
   \item Done: targeting incompleteness with a simple fibre-collision model
         (\S\ref{sec:collisions}) and the real DESI DR1 BRIGHT fibre assignment (\S\ref{sec:fba}).
         Group-aware attaching does not help; photo-z-guided borrowing with all targets does.
-        With the real LS DR9 photo-z errors (correlated) on the full DR1 footprint: 0.81 / 0.79;
+        With the real LS DR9 photo-z errors (correlated) on the full DR1 footprint: 0.81 / 0.79
+        (about 0.82 / 0.76 with magnitudes at the borrowed redshift; recommended set-up for data in
+        \S\ref{sec:recommend}, missed halos in \S\ref{sec:missed});
         Faint targets cost 0.025 (0.78 / 0.76 on the full footprint); the junk cut is at its optimum,
         PIP features add nothing and 2--6\% redshift failures cost at most 0.005.
 \end{enumerate}
